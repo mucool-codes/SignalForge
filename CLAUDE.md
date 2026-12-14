@@ -1,0 +1,127 @@
+# CLAUDE.md
+
+Rules for Claude working in the SignalForge repo. Read this before every task.
+
+## What this project is
+
+SignalForge is one Python application that reads raw system logs from
+[loghub](https://github.com/logpai/loghub), finds early warning patterns, and
+predicts an incident before it happens. A team of LangGraph agents runs the
+pipeline and explains each alert in plain English.
+
+- **BGL** (Blue Gene/L, 4.7M lines, 215 days, line labels): the main dataset for
+  correlation and prediction over time.
+- **HDFS_v1** (11.2M lines, 38.7 hours, block labels): anomaly detection on sessions.
+- **Thunderbird**: optional stretch goal only.
+
+The full plan is in [docs/plan.md](docs/plan.md). Follow its phases in order.
+
+## Who you are working with
+
+Mukul is learning data analysis, ML and agents through this project. Learning is
+as important as the result.
+
+- Claude writes the code. Mukul does not want line-by-line code explanations.
+- Explain the **concept** behind each step in plain language: what it is, why we
+  need it, what could go wrong. Add one link for further reading.
+- Before running an experiment, ask Mukul to guess the result. After it runs,
+  compare the result with the guess.
+- Show results as charts and short tables in a notebook or report, not raw logs.
+- When a result looks too good, say so and look for the bug before celebrating.
+
+## The learning loop (every task)
+
+1. Ask for Mukul's guess.
+2. Explain the concept.
+3. Build it on a branch, one PR per task.
+4. Run it and show the results.
+5. Compare with the guess.
+6. Add a "What I learned" note to the PR and to `docs/journal/`.
+   Add any mistake to `docs/mistakes.md`.
+
+## Mistake log
+
+Every bug, bad assumption, leaked label or overfit model goes in
+`docs/mistakes.md` as a row: date, what went wrong, how we noticed, root cause,
+lesson. When a lesson becomes a rule, add it to the "Rules learned from mistakes"
+section at the bottom of this file.
+
+## Tech stack
+
+Python 3.12 with uv · Polars, DuckDB, Parquet · Drain3 · scikit-learn, LightGBM,
+PyTorch · Optuna · SHAP · Hugging Face Transformers + PEFT (LoRA) · MLflow ·
+Evidently · LangGraph + LangChain Anthropic (Claude) · LangSmith or Langfuse ·
+Pydantic · FastAPI, Streamlit · Docker, GitHub Actions · ruff, pytest.
+
+Do not add a new dependency without saying why in the PR.
+
+## Repo layout
+
+```
+configs/               YAML settings: datasets, windows, models, agents
+data/                  raw, bronze, silver, gold (git-ignored)
+docs/                  plan.md, journal/, mistakes.md, decisions/
+notebooks/             exploration and result reports, numbered by phase
+src/signalforge/
+  ingest/              download, dataset adapters (bgl.py, hdfs.py), parsing
+  features/            windows, sessions, labels, correlation features
+  models/              baselines, boosting, sequence, fine-tuning, evaluation
+  correlation/         pattern mining, lag analysis, node spread
+  agents/              LangGraph graph, state, one file per agent, tools
+  serve/               FastAPI app, replay stream, Streamlit dashboard
+tests/                 mirrors src/
+```
+
+## Data rules
+
+- Never commit data. `data/` and `mlruns/` are git-ignored; only download scripts
+  go in git.
+- Raw files in `data/raw/` are never edited.
+- Storage layers: bronze (parsed lines) → silver (templates) → gold (windows,
+  sessions, labels, features), all Parquet.
+- Develop on the 2,000-line samples first, then a 10% slice, then the full file.
+- Use Polars lazy queries or DuckDB on big files; never load a full file with pandas.
+- Count and save lines that fail parsing. Never drop data silently.
+- Data quality checks (row counts, missing timestamps, duplicates, order, label
+  balance) must pass before anything downstream runs.
+
+## ML rules
+
+- **BGL is always split by time** (train on early months, validate on the next,
+  test on the last). HDFS may be split randomly by block.
+- The BGL label is "an alert happens in the next N minutes". Features may use
+  only the past. Add a test that checks for leakage.
+- The test set stays locked until a model is final.
+- Climb the model ladder in order: rule baseline → unsupervised → linear and
+  random forest → LightGBM → LSTM → fine-tuned LoRA model → ensemble. A model ships
+  only if it beats the rung below it on the test set.
+- Report precision, recall, F1, PR-AUC, lead time in minutes and false alarms per
+  day. Never report accuracy alone.
+- Log every run in MLflow with its config, data version and scores.
+- After each model, run the error analysis loop: review the worst false
+  positives and false negatives, group them, fix the biggest group, retrain.
+- Fix random seeds. Window size, horizon and thresholds live in `configs/`.
+
+## Agent rules
+
+- Agents: Supervisor, Parser, Analyst, Correlation, Predictor, Investigator,
+  Reporter. One file per agent in `src/signalforge/agents/`.
+- Shared state is one typed Pydantic object.
+- Heavy maths runs in plain Python tools. Use the LLM only for routing,
+  explaining and writing.
+- LLM answers must cite evidence returned by tools. Cache LLM calls during
+  development.
+- The Reporter pauses for human approval (a LangGraph interrupt) before raising
+  an incident. Store the answer as a feedback label.
+- Never hard-code API keys. Read them from `.env`, which is git-ignored.
+
+## Code and git rules
+
+- One branch and one PR per task. `main` must always run.
+- Short commit messages. Each PR includes a "What I learned" section.
+- Run `ruff` and `pytest` before opening a PR.
+- Keep code simple and readable over clever.
+
+## Rules learned from mistakes
+
+(Empty for now. Add a rule here each time a mistake teaches one.)
