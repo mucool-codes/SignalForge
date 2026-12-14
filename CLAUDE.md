@@ -74,7 +74,7 @@ tests/                 mirrors src/
 
 ## Data rules
 
-- Never commit data. `data/` and `mlruns/` are git-ignored; only download scripts
+- Never commit data. `data/`, `mlruns/` and `mlflow.db` are git-ignored; only download scripts
   go in git.
 - Raw files in `data/raw/` are never edited.
 - Storage layers: bronze (parsed lines) → silver (templates) → gold (windows,
@@ -124,4 +124,7 @@ tests/                 mirrors src/
 
 ## Rules learned from mistakes
 
-(Empty for now. Add a rule here each time a mistake teaches one.)
+- Run every step end to end on the sample before calling it done (2026-12-14).
+- MLflow tracking uses `sqlite:///mlflow.db`, not a plain `mlruns/` folder (2026-12-14).
+- The 2,000-line samples are scattered over months: use them to test parsing only,
+  never for time windows or HDFS sessions (2026-12-14).

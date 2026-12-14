@@ -1,0 +1,18 @@
+# Where each dataset comes from and how its lines are split.
+# "sample" = the 2,000-line file in the loghub repo, "full" = the Zenodo archive.
+
+data_dir: data
+
+quality:
+  # Stop the pipeline if more than this share of lines fail to parse.
+  max_parse_failure_rate: 0.01
+
+datasets:
+  bgl:
+    sample_url: https://raw.githubusercontent.com/logpai/loghub/master/BGL/BGL_2k.log
+    full_url: https://zenodo.org/records/8196385/files/BGL.zip?download=1
+    log_file: BGL.log
+  hdfs:
+    sample_url: https://raw.githubusercontent.com/logpai/loghub/master/HDFS/HDFS_2k.log
+    full_url: https://zenodo.org/records/8196385/files/HDFS_v1.zip?download=1
+    log_file: HDFS.log
