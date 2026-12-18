@@ -50,7 +50,7 @@ section at the bottom of this file.
 
 Python 3.12 with uv · Polars, DuckDB, Parquet · Drain3 · scikit-learn, LightGBM,
 PyTorch · Optuna · SHAP · Hugging Face Transformers + PEFT (LoRA) · MLflow ·
-Evidently · LangGraph + LangChain Anthropic (Claude) · LangSmith or Langfuse ·
+Evidently · LangGraph + LangChain Google GenAI (Gemini) · LangSmith or Langfuse ·
 Pydantic · FastAPI, Streamlit · Docker, GitHub Actions · ruff, pytest.
 
 Do not add a new dependency without saying why in the PR.
@@ -113,7 +113,10 @@ tests/                 mirrors src/
   development.
 - The Reporter pauses for human approval (a LangGraph interrupt) before raising
   an incident. Store the answer as a feedback label.
-- Never hard-code API keys. Read them from `.env`, which is git-ignored.
+- The LLM is **Gemini** (Google). The provider and model name are settings in
+  `configs/agents.yaml`; agent code gets its chat model from one factory function, never
+  by naming a provider directly, so the LLM can be swapped by changing config only.
+- Never hard-code API keys. Read them from `.env` (`GOOGLE_API_KEY`), which is git-ignored.
 
 ## Code and git rules
 

@@ -10,5 +10,5 @@ https://claude.ai/artifact/Y2qvzW4H8ee4DBAf2PPiJp
 1. **Explore and parse:** bronze and silver layers for BGL and HDFS, data quality checks, exploration.
 2. **Detect and correlate:** HDFS anomaly detection, BGL precursor pattern mining.
 3. **Predict, tune, fine-tune:** BGL "alert in the next N minutes" models, Optuna, SHAP, LoRA experiment.
-4. **Agents:** LangGraph Supervisor, Parser, Analyst, Correlation, Predictor, Investigator, Reporter.
+4. **Agents:** LangGraph Supervisor, Parser, Analyst, Correlation, Predictor, Investigator, Reporter. LLM: Gemini, set in `configs/agents.yaml`.
 5. **Serve and monitor (stretch):** FastAPI, Streamlit, Docker, drift, retraining from feedback.
