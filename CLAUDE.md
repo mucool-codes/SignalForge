@@ -131,3 +131,9 @@ tests/                 mirrors src/
 - MLflow tracking uses `sqlite:///mlflow.db`, not a plain `mlruns/` folder (2026-12-14).
 - The 2,000-line samples are scattered over months: use them to test parsing only,
   never for time windows or HDFS sessions (2026-12-14).
+- After parsing, check the distinct values of each column; a zero failure count is not
+  proof of a correct parse (2026-12-18).
+- Measure BGL prediction on alert **episodes** (a new one after 30 quiet minutes), not
+  alert lines: one incident writes thousands of lines (2026-12-18).
+- On BGL the template almost decides the label, so never use the current line's template
+  to predict an alert in the same window (2026-12-18).

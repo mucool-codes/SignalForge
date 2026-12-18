@@ -10,9 +10,21 @@ quality:
 datasets:
   bgl:
     sample_url: https://raw.githubusercontent.com/logpai/loghub/master/BGL/BGL_2k.log
+    sample_truth_url: https://raw.githubusercontent.com/logpai/loghub/master/BGL/BGL_2k.log_structured.csv
     full_url: https://zenodo.org/records/8196385/files/BGL.zip?download=1
     log_file: BGL.log
   hdfs:
     sample_url: https://raw.githubusercontent.com/logpai/loghub/master/HDFS/HDFS_2k.log
+    sample_truth_url: https://raw.githubusercontent.com/logpai/loghub/master/HDFS/HDFS_2k.log_structured.csv
     full_url: https://zenodo.org/records/8196385/files/HDFS_v1.zip?download=1
     log_file: HDFS.log
+
+# Drain3 template mining (silver layer). sim_th: how similar two messages must be to share a
+# template (0 to 1). depth: how many tokens the parse tree looks at before comparing.
+templates:
+  bgl:
+    sim_th: 0.5
+    depth: 4
+  hdfs:
+    sim_th: 0.5
+    depth: 4

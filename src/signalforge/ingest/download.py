@@ -50,3 +50,11 @@ def download(settings: Settings, dataset: str, size: str) -> Path:
 
     log_path.with_suffix(".sha256").write_text(sha256(log_path) + "\n")
     return log_path
+
+
+def download_truth(settings: Settings, dataset: str) -> Path:
+    """loghub's hand-labelled templates for the 2,000-line sample."""
+    path = settings.raw_dir(dataset) / f"{dataset}_2k_truth.csv"
+    if not path.exists():
+        _fetch(settings.datasets[dataset].sample_truth_url, path)
+    return path

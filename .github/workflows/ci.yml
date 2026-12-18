@@ -16,4 +16,6 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest -q
       - name: Ingest the 2,000-line samples end to end
-        run: uv run signalforge ingest --dataset all --size sample
+        run: |
+          uv run signalforge ingest --dataset all --size sample
+          uv run signalforge templates --dataset all --size sample
