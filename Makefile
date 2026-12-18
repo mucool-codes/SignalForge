@@ -1,10 +1,17 @@
-.PHONY: setup ingest-sample lint test mlflow
+.PHONY: setup ingest-sample phase-1 notebooks lint test mlflow
 
 setup:          ## install everything into .venv
 	uv sync
 
 ingest-sample:  ## download the 2,000-line samples, parse them, run quality checks
 	uv run signalforge ingest --dataset all --size sample
+
+phase-1:        ## full files: download, parse, templates, HDFS block labels
+	uv run signalforge ingest --dataset all --size full
+	uv run signalforge templates --dataset all --size full
+
+notebooks:      ## re-run the exploration notebooks and refresh the report charts
+	cd notebooks && uv run jupyter nbconvert --to notebook --execute --inplace *.ipynb
 
 lint:
 	uv run ruff check . && uv run ruff format --check .
