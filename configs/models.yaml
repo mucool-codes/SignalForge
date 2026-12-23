@@ -1,0 +1,18 @@
+# Model settings. Seeds are fixed so every run can be repeated exactly.
+seed: 42
+
+hdfs:
+  # Blocks are split at random, keeping the anomaly share the same in each part.
+  split: {train: 0.6, validation: 0.2, test: 0.2}
+  pca_max_components: 10    # try 1 to 10 components, pick the best on validation
+  isolation_forest_trees: 200
+  random_forest_trees: 200
+
+bgl:
+  # Time split. Patterns are mined on train only; test stays locked until Phase 3 is final.
+  train_end: "2005-10-01"
+  validation_end: "2005-11-15"
+  episode_gap_minutes: 30     # a new episode starts after this many quiet minutes
+  lookback_minutes: 60        # how far before an episode we look for warnings
+  min_lead_minutes: 5         # a warning must come at least this early to be useful
+  min_episodes: 3             # a pattern must warn about at least this many train episodes

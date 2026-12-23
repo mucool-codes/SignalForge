@@ -11,9 +11,10 @@ Needs [uv](https://docs.astral.sh/uv/).
 make setup            # install dependencies into .venv
 make ingest-sample    # download the 2,000-line BGL and HDFS samples, parse, check quality
 make phase-1          # full datasets: download (~250 MB), parse 16M lines, mine templates
+make phase-2          # HDFS detection models and BGL early-warning signals
 make notebooks        # re-run the exploration notebooks
 make test             # run the tests
 make mlflow           # open the experiment tracker at http://127.0.0.1:5000
 ```
 
-Results so far: [Phase 0 report](docs/reports/phase-0.md), [Phase 1 report](docs/reports/phase-1.md).
+Results so far: [Phase 0 report](docs/reports/phase-0.md), [Phase 1 report](docs/reports/phase-1.md), [Phase 2 report](docs/reports/phase-2.md).
