@@ -137,3 +137,8 @@ tests/                 mirrors src/
   alert lines: one incident writes thousands of lines (2026-12-18).
 - On BGL the template almost decides the label, so never use the current line's template
   to predict an alert in the same window (2026-12-18).
+- Exploratory loops print validation scores only; the test split is scored once, at the
+  end (2026-12-23).
+- Use `con.execute(sql).fetchone()` with DuckDB, never `con.sql(...).fetchone()` (2026-12-23).
+- A warning only counts if it comes from quiet time (outside an active episode) and at
+  least 5 minutes before the episode starts (2026-12-23).

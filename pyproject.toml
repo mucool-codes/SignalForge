@@ -12,6 +12,7 @@ dependencies = [
     "mlflow>=2.10",
     "drain3>=0.9.11",
     "matplotlib>=3.11.2",
+    "scikit-learn>=1.10.0",
 ]
 
 [dependency-groups]
