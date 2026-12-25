@@ -13,6 +13,9 @@ dependencies = [
     "drain3>=0.9.11",
     "matplotlib>=3.11.2",
     "scikit-learn>=1.10.0",
+    "lightgbm>=4.7.0",
+    "optuna>=5.1.0",
+    "shap>=0.54.1",
 ]
 
 [dependency-groups]
@@ -26,6 +29,13 @@ dev = [
 
 [project.scripts]
 signalforge = "signalforge.cli:main"
+
+[project.optional-dependencies]
+deep = [
+    "peft>=0.22.0",
+    "torch>=2.16.0",
+    "transformers>=5.27.1",
+]
 
 [build-system]
 requires = ["hatchling"]

@@ -16,3 +16,34 @@ bgl:
   lookback_minutes: 60        # how far before an episode we look for warnings
   min_lead_minutes: 5         # a warning must come at least this early to be useful
   min_episodes: 3             # a pattern must warn about at least this many train episodes
+
+predict:
+  # "Does a new alert episode start 5 to 60 minutes from now?", asked every 5 minutes.
+  horizon_minutes: 60
+  lookback_choices: [30, 60, 120]     # Optuna picks one
+  false_alarms_per_day: 1.0           # thresholds may not exceed this on validation
+  optuna_trials: 40
+  team_size: 20                       # LightGBM copies with different seeds, averaged
+  # Walk-forward tuning: train on everything before each block, score on the block.
+  folds: [["2005-08-01", "2005-09-01"], ["2005-09-01", "2005-10-01"], ["2005-10-01", "2005-11-15"]]
+  random_forest_trees: 300
+
+lstm:
+  max_events: 64
+  embedding: 32
+  hidden: 64
+  dropout: 0.3
+  batch_size: 256
+  learning_rate: 0.001
+  max_epochs: 12
+  patience: 3
+
+lora:
+  base_model: prajjwal1/bert-small    # 29M parameters
+  rank: 8
+  alpha: 16
+  max_tokens: 128
+  batch_size: 32
+  learning_rate: 0.0005
+  epochs: 3
+  negatives_per_positive: 3           # quiet steps vastly outnumber warnings; keep a subset

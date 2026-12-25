@@ -1,4 +1,4 @@
-.PHONY: setup ingest-sample phase-1 phase-2 notebooks lint test mlflow
+.PHONY: setup ingest-sample phase-1 phase-2 phase-3 notebooks lint test mlflow
 
 setup:          ## install everything into .venv
 	uv sync
