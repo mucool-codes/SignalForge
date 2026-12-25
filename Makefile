@@ -1,4 +1,4 @@
-.PHONY: setup ingest-sample phase-1 phase-2 notebooks lint test mlflow
+.PHONY: setup ingest-sample phase-1 phase-2 phase-3 notebooks lint test mlflow
 
 setup:          ## install everything into .venv
 	uv sync
@@ -13,6 +13,12 @@ phase-1:        ## full files: download, parse, templates, HDFS block labels
 phase-2:        ## HDFS detection ladder and BGL early-warning signals (needs phase-1)
 	uv run signalforge detect-hdfs
 	uv run signalforge correlate-bgl
+
+phase-3:        ## BGL forecast ladder, deep models, then the one-time test score
+	uv run signalforge predict-bgl
+	uv run --extra deep signalforge deep-bgl --model lstm
+	uv run --extra deep signalforge deep-bgl --model lora
+	uv run signalforge score-test-bgl
 
 notebooks:      ## re-run the exploration notebooks and refresh the report charts
 	cd notebooks && uv run jupyter nbconvert --to notebook --execute --inplace *.ipynb

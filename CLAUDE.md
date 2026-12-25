@@ -142,3 +142,6 @@ tests/                 mirrors src/
 - Use `con.execute(sql).fetchone()` with DuckDB, never `con.sql(...).fetchone()` (2026-12-23).
 - A warning only counts if it comes from quiet time (outside an active episode) and at
   least 5 minutes before the episode starts (2026-12-23).
+- Small-data results get repeated over several random seeds before a model is called better
+  (2026-12-26).
+- Always show what random alarms would score at the same number of alarms (2026-12-26).

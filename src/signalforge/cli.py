@@ -215,6 +215,136 @@ def correlate_bgl() -> None:
     print(ep.group_by("split").len())
 
 
+def predict_bgl() -> None:
+    """Phase 3: window table, then rungs 0 to 3 of the ladder. Prints validation only."""
+    import pickle
+
+    from signalforge.config import ROOT
+    from signalforge.features import bgl_windows as bw
+    from signalforge.models import bgl_predict as bp
+
+    settings, cfg = load_settings(), _models_cfg()
+    b, p, seed = cfg["bgl"], cfg["predict"], cfg["seed"]
+    lines = settings.silver_dir() / "bgl_full.parquet"
+    gold = ROOT / settings.data_dir / "gold"
+    episodes = pl.read_parquet(gold / "bgl_episodes.parquet")
+    vocabulary = bw.pick_vocabulary(lines, b["train_end"])
+    for lb in p["lookback_choices"]:
+        bw.build_windows(lines, vocabulary, lb, b["episode_gap_minutes"]).write_parquet(
+            gold / f"bgl_windows_{lb}.parquet"
+        )
+    tasks = {lb: bp.load_task(gold, lb, cfg) for lb in p["lookback_choices"]}
+
+    study = bp.tune_lightgbm(tasks, cfg)
+    best = dict(study.best_params)
+    task = tasks[best.pop("lookback")]
+    best["n_estimators"] = study.best_trial.user_attrs["n_estimators"]
+    kept = pl.read_parquet(gold / "bgl_precursors.parquet").filter("kept")["template_id"]
+    # The rule uses the same 60-minute memory it had in Phase 2.
+    rule_task = tasks[b["lookback_minutes"]]
+    models = {
+        "logistic_regression": bp.logistic(seed),
+        "random_forest": bp.forest(p["random_forest_trees"], seed),
+        "lightgbm": bp.lgbm(best, seed),
+        "lightgbm_team": bp.lgbm_team(best, seed, p["team_size"]),
+    }
+    later = ("validation", "test")
+    bp.save_scores(
+        gold, "rule", rule_task, {s: bp.rule_scores(rule_task, s, kept.to_list()) for s in later}
+    )
+    for name, m in models.items():
+        m.fit(task.x("train"), task.y("train"))
+        bp.save_scores(gold, name, task, {s: m.predict_proba(task.x(s))[:, 1] for s in later})
+    bundle = {
+        "model": models["lightgbm_team"],
+        "features": task.features,
+        "params": study.best_params,
+    }
+    (gold / "bgl_lightgbm.pkl").write_bytes(pickle.dumps(bundle))
+
+    table = bp.score_all(gold, task, episodes, "validation", p["false_alarms_per_day"])
+    for row in table.iter_rows(named=True):
+        with start_run("phase-3-bgl-predict", row["model"]):
+            mlflow.log_params({"seed": seed, "vocabulary": len(vocabulary), **p})
+            if row["model"].startswith("lightgbm"):
+                mlflow.log_params(study.best_params)
+                mlflow.log_metric("walk_forward_lift", study.best_value)
+            mlflow.log_metrics({f"validation_{k}": v for k, v in row.items() if k != "model"})
+    print("best settings", study.best_params, best["n_estimators"], "trees")
+    print("PR-AUC / base rate per block", study.best_trial.user_attrs["lifts"])
+    print(table)
+
+
+def deep_bgl(which: str) -> None:
+    """Phase 3, rungs 4 and 5: LSTM or LoRA on the same splits as LightGBM."""
+    from signalforge.config import ROOT
+    from signalforge.features.bgl_sequences import events
+    from signalforge.models import bgl_predict as bp
+
+    settings, cfg = load_settings(), _models_cfg()
+    gold = ROOT / settings.data_dir / "gold"
+    lookback = cfg["bgl"]["lookback_minutes"]
+    task = bp.load_task(gold, lookback, cfg)
+    ev = events(settings.silver_dir() / "bgl_full.parquet")
+    info = {}
+    if which == "lstm":
+        from signalforge.models import bgl_lstm
+
+        _, scores, history = bgl_lstm.train(
+            task, ev, lookback, cfg["lstm"], cfg["bgl"]["train_end"], cfg["seed"]
+        )
+    else:
+        from signalforge.models import bgl_lora
+
+        names = pl.read_parquet(settings.silver_dir() / "bgl_full_templates.parquet")
+        names = dict(zip(names["template_id"], names["template"], strict=True))
+        model, scores, history, info = bgl_lora.train(
+            task, ev, names, lookback, cfg["lora"], cfg["seed"]
+        )
+        model.save_pretrained(gold / "bgl_lora")
+    bp.save_scores(gold, which, task, scores)
+    pl.DataFrame(history).write_parquet(gold / f"bgl_{which}_history.parquet")
+    with start_run("phase-3-bgl-predict", which):
+        mlflow.log_params({"seed": cfg["seed"], **cfg[which], **info})
+        for h in history:
+            mlflow.log_metrics({k: v for k, v in h.items() if k != "epoch"}, step=h["epoch"])
+    print(pl.DataFrame(history), info)
+    episodes = pl.read_parquet(gold / "bgl_episodes.parquet")
+    print(bp.score_all(gold, task, episodes, "validation", cfg["predict"]["false_alarms_per_day"]))
+
+
+def score_test_bgl() -> None:
+    """Phase 3, last step: unlock the test months, once, for every saved model."""
+    import pickle
+
+    from signalforge.config import ROOT
+    from signalforge.models import bgl_predict as bp
+
+    settings, cfg = load_settings(), _models_cfg()
+    gold = ROOT / settings.data_dir / "gold"
+    out = gold / "bgl_test_results.parquet"
+    if out.exists():
+        print(f"The test months were already scored. Delete {out} to score them again.")
+        print(pl.read_parquet(out))
+        return
+    bundle = pickle.loads((gold / "bgl_lightgbm.pkl").read_bytes())
+    task = bp.load_task(gold, bundle["params"]["lookback"], cfg)
+    episodes = pl.read_parquet(gold / "bgl_episodes.parquet")
+    table = bp.score_all(gold, task, episodes, "test", cfg["predict"]["false_alarms_per_day"])
+    spread = pl.read_parquet(gold / "bgl_spread.parquet").select("episode", "racks")
+    groups = bp.caught_by_group(gold, task, episodes, spread, "test", table)
+    table.write_parquet(out)
+    groups.write_parquet(gold / "bgl_test_groups.parquet")
+    for row in table.iter_rows(named=True):
+        with start_run("phase-3-bgl-test", row["model"]):
+            mlflow.log_metrics({f"test_{k}": v for k, v in row.items() if k != "model"})
+            if row["model"] == cfg["predict"]["final_model"]:
+                mlflow.log_params(bundle["params"])
+                mlflow.log_artifact(gold / "bgl_lightgbm.pkl")
+    print(table)
+    print(groups)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="signalforge")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -226,12 +356,26 @@ def main(argv: list[str] | None = None) -> int:
     tpl.add_argument("--size", choices=["sample", "slice", "full"], default="sample")
     sub.add_parser("detect-hdfs", help="Phase 2: HDFS anomaly detection, rungs 0 to 2")
     sub.add_parser("correlate-bgl", help="Phase 2: BGL early-warning signals")
+    sub.add_parser("predict-bgl", help="Phase 3: BGL forecast, rungs 0 to 3 (validation only)")
+    sub.add_parser("score-test-bgl", help="Phase 3: score the locked test months, once")
+    deep = sub.add_parser("deep-bgl", help="Phase 3: LSTM or LoRA (needs `uv sync --extra deep`)")
+    deep.add_argument("--model", choices=["lstm", "lora"], required=True)
     args = p.parse_args(argv)
     if args.cmd == "detect-hdfs":
         detect_hdfs()
         return 0
     if args.cmd == "correlate-bgl":
         correlate_bgl()
+        return 0
+
+    if args.cmd == "score-test-bgl":
+        score_test_bgl()
+        return 0
+    if args.cmd == "deep-bgl":
+        deep_bgl(args.model)
+        return 0
+    if args.cmd == "predict-bgl":
+        predict_bgl()
         return 0
 
     datasets = ["bgl", "hdfs"] if args.dataset == "all" else [args.dataset]
