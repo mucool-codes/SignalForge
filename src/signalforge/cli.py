@@ -345,6 +345,40 @@ def score_test_bgl() -> None:
     print(groups)
 
 
+def investigate(at: str, use_llm: bool) -> None:
+    """Phase 4: the agents look at one moment. An incident waits for `signalforge approve`."""
+    from datetime import datetime
+
+    from signalforge.agents.runner import Team, show
+
+    as_of = datetime.fromisoformat(at)
+    run_id = f"{as_of:%Y%m%d-%H%M%S}-{datetime.now():%H%M%S}"
+    state = Team(use_llm).investigate(as_of, run_id)
+    print(show(state))
+    if state.report.verdict == "incident":
+        print(f"\nWaiting for you: signalforge approve --run {run_id} --decision yes|no")
+
+
+def evaluate_agents(split: str) -> None:
+    """Phase 4: Gemini team against the no-LLM baseline on the same known cases."""
+    from signalforge.agents.evaluate import pick_cases, run_cases, summarise
+    from signalforge.agents.runner import Team
+
+    seed = _models_cfg()["seed"]
+    rows = []
+    for name, use_llm in (("no_llm", False), ("gemini", True)):
+        team = Team(use_llm)
+        res = run_cases(team, pick_cases(team, split, seed))
+        res.write_parquet(team.gold / f"agent_eval_{split}_{name}.parquet")
+        summary = summarise(res)
+        with start_run("phase-4-agents", f"{split}-{name}"):
+            mlflow.log_params({"split": split, "seed": seed, "llm": team.cfg["llm"]["model"]})
+            mlflow.log_metrics(summary)
+        rows.append({"team": name, **summary})
+    with pl.Config(tbl_cols=20):
+        print(pl.DataFrame(rows).transpose(include_header=True, column_names="team"))
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="signalforge")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -360,7 +394,28 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("score-test-bgl", help="Phase 3: score the locked test months, once")
     deep = sub.add_parser("deep-bgl", help="Phase 3: LSTM or LoRA (needs `uv sync --extra deep`)")
     deep.add_argument("--model", choices=["lstm", "lora"], required=True)
+    inv = sub.add_parser("investigate", help="Phase 4: agents investigate one moment in BGL")
+    inv.add_argument("--at", required=True, help='for example "2005-12-01 10:00"')
+    inv.add_argument("--no-llm", action="store_true", help="use the fixed-logic baseline")
+    app = sub.add_parser("approve", help="Phase 4: answer an incident that is waiting for you")
+    app.add_argument("--run", required=True)
+    app.add_argument("--decision", choices=["yes", "no"], required=True)
+    app.add_argument("--note", default="")
+    eva = sub.add_parser("evaluate-agents", help="Phase 4: score the agents on known cases")
+    eva.add_argument("--split", choices=["validation", "test"], default="validation")
     args = p.parse_args(argv)
+    if args.cmd == "investigate":
+        investigate(args.at, not args.no_llm)
+        return 0
+    if args.cmd == "approve":
+        from signalforge.agents.runner import Team
+
+        state = Team(use_llm=False).decide(args.run, args.decision == "yes", args.note)
+        print("Incident raised." if state.approved else "Report rejected. Saved as feedback.")
+        return 0
+    if args.cmd == "evaluate-agents":
+        evaluate_agents(args.split)
+        return 0
     if args.cmd == "detect-hdfs":
         detect_hdfs()
         return 0
