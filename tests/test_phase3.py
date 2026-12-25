@@ -4,6 +4,7 @@ import numpy as np
 import polars as pl
 
 from signalforge.features import bgl_windows as bw
+from signalforge.features.bgl_sequences import events, last_events
 from signalforge.models.alarms import AlarmScorer
 
 T0 = datetime(2005, 6, 1)
@@ -83,3 +84,14 @@ def test_alarms_mute_and_count_episodes_once():
     r = s.at(scores, 0.5)
     assert (r["alarms"], r["caught"], r["recall"]) == (2, 1, 1.0)
     assert r["lead_min"] == 50 and r["precision"] == 0.5
+
+
+def test_sequences_only_hold_closed_bins_from_the_lookback(tmp_path):
+    _log(tmp_path / "a.parquet", hours=10)
+    ev = events(tmp_path / "a.parquet")
+    t = pl.Series([T0 + timedelta(hours=5)])
+    rows = last_events(ev, t, lookback=60, size=200)[0]
+    used = ev[rows[rows >= 0]]
+    assert used.height > 0
+    assert used["t"].max() < t[0] and used["ready"].max() <= t[0]
+    assert used["t"].min() >= t[0] - timedelta(minutes=60)

@@ -14,6 +14,12 @@ phase-2:        ## HDFS detection ladder and BGL early-warning signals (needs ph
 	uv run signalforge detect-hdfs
 	uv run signalforge correlate-bgl
 
+phase-3:        ## BGL forecast ladder, deep models, then the one-time test score
+	uv run signalforge predict-bgl
+	uv run --extra deep signalforge deep-bgl --model lstm
+	uv run --extra deep signalforge deep-bgl --model lora
+	uv run signalforge score-test-bgl
+
 notebooks:      ## re-run the exploration notebooks and refresh the report charts
 	cd notebooks && uv run jupyter nbconvert --to notebook --execute --inplace *.ipynb
 

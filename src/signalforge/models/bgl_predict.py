@@ -172,7 +172,37 @@ def score_all(gold: Path, task: Task, episodes: pl.DataFrame, split: str, budget
         v, x = rng.random(len(val.y)), rng.random(len(target.y))
         luck.append(target.at(x, val.threshold(v, budget, candidates=40)))
     mean = {k: float(np.mean([r[k] for r in luck])) for k in luck[0]}
-    rows.append({"model": "random_guessing", "threshold": 0.0, **mean})
+    for row in rows:
+        # Share of random runs that catch at least as many episodes. Small = not just luck.
+        row["luck"] = float(np.mean([r["caught"] >= row["caught"] for r in luck]))
+    rows.append({"model": "random_guessing", "threshold": 0.0, **mean, "luck": 0.5})
     return pl.DataFrame(rows, infer_schema_length=None, strict=False).sort(
         "recall", descending=True
     )
+
+
+def caught_by_group(
+    gold: Path, task: Task, episodes: pl.DataFrame, spread: pl.DataFrame, split: str, results
+) -> pl.DataFrame:
+    """Episodes caught per model, split by how widely the episode spread in its first minutes."""
+    sc = scorer(task, episodes, split)
+    ep = (
+        episodes.filter(pl.col("split") == split)
+        .with_columns(pl.col("episode").cast(pl.Int64))
+        .join(spread.with_columns(pl.col("episode").cast(pl.Int64)), on="episode", how="left")
+        .with_columns(
+            group=pl.when(pl.col("racks") >= 5)
+            .then(pl.lit("5+ racks"))
+            .when(pl.col("nodes") <= 1)
+            .then(pl.lit("one node"))
+            .otherwise(pl.lit("in between"))
+        )
+    )
+    out = ep.group_by("group").len("episodes").sort("group")
+    for row in results.filter(pl.col("model") != "random_guessing").iter_rows(named=True):
+        f = pl.read_parquet(gold / "bgl_scores" / f"{row['model']}.parquet")
+        a = sc.alarms(f.filter(pl.col("split") == split)["score"].to_numpy(), row["threshold"])
+        ids = set(sc.next_id[a[sc.y[a]]].tolist())
+        hits = ep.filter(pl.col("episode").is_in(list(ids))).group_by("group").len(row["model"])
+        out = out.join(hits, on="group", how="left").with_columns(pl.col(row["model"]).fill_null(0))
+    return out

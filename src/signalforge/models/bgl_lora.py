@@ -4,6 +4,9 @@ The last hour of the log becomes a short text. The pretrained weights stay froze
 adds small trainable matrices to each attention layer, so only a few percent are trained.
 """
 
+import copy
+import os
+
 import numpy as np
 import polars as pl
 import torch
@@ -11,6 +14,9 @@ from sklearn.metrics import average_precision_score
 
 from signalforge.features.bgl_sequences import last_events
 from signalforge.models.bgl_predict import Task
+
+# Plain HTTPS download; the faster Xet protocol needs extra hosts and hangs without them.
+os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
 
 
 def texts(steps: pl.DataFrame, ev: pl.DataFrame, names: dict[int, str], lookback: int):
@@ -52,13 +58,23 @@ def predict(model, tokenizer, texts_: list[str], max_tokens: int) -> np.ndarray:
 
 
 def train(task: Task, ev: pl.DataFrame, names: dict[int, str], lookback: int, cfg: dict, seed: int):
-    from peft import LoraConfig, TaskType, get_peft_model
-    from transformers import AutoModelForSequenceClassification, AutoTokenizer
+    from peft import (
+        LoraConfig,
+        TaskType,
+        get_peft_model,
+        get_peft_model_state_dict,
+        set_peft_model_state_dict,
+    )
+
+    # This older checkpoint does not name its model type, so the BERT classes are explicit.
+    from transformers import BertForSequenceClassification, BertTokenizerFast
 
     torch.manual_seed(seed)
     rng = np.random.default_rng(seed)
-    tokenizer = AutoTokenizer.from_pretrained(cfg["base_model"])
-    model = AutoModelForSequenceClassification.from_pretrained(cfg["base_model"], num_labels=2)
+    tokenizer = BertTokenizerFast.from_pretrained(cfg["base_model"], revision=cfg["revision"])
+    model = BertForSequenceClassification.from_pretrained(
+        cfg["base_model"], revision=cfg["revision"], num_labels=2
+    )
     model = get_peft_model(
         model,
         LoraConfig(
@@ -84,7 +100,7 @@ def train(task: Task, ev: pl.DataFrame, names: dict[int, str], lookback: int, cf
     opt = torch.optim.AdamW(
         [p for p in model.parameters() if p.requires_grad], lr=cfg["learning_rate"]
     )
-    history, best, best_scores = [], -1.0, {}
+    history, best, best_scores, best_state = [], -1.0, {}, None
     for epoch in range(1, cfg["epochs"] + 1):
         model.train()
         running = 0.0
@@ -100,11 +116,10 @@ def train(task: Task, ev: pl.DataFrame, names: dict[int, str], lookback: int, cf
         pr = average_precision_score(y_val, val)
         history.append({"epoch": epoch, "loss": running / len(batches), "val_pr_auc": pr})
         print(history[-1], flush=True)
-        if pr > best:  # test texts are scored by the best epoch, but never compared here
-            best = pr
-            best_scores = {
-                "validation": val,
-                "test": predict(model, tokenizer, later["test"], cfg["max_tokens"]),
-            }
+        if pr > best:
+            best, best_scores = pr, {"validation": val}
+            best_state = copy.deepcopy(get_peft_model_state_dict(model))
+    set_peft_model_state_dict(model, best_state)
+    best_scores["test"] = predict(model, tokenizer, later["test"], cfg["max_tokens"])
     info = {"trainable_parameters": trainable, "total_parameters": total, "examples": len(rows)}
     return model, best_scores, history, info

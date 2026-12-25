@@ -313,6 +313,38 @@ def deep_bgl(which: str) -> None:
     print(bp.score_all(gold, task, episodes, "validation", cfg["predict"]["false_alarms_per_day"]))
 
 
+def score_test_bgl() -> None:
+    """Phase 3, last step: unlock the test months, once, for every saved model."""
+    import pickle
+
+    from signalforge.config import ROOT
+    from signalforge.models import bgl_predict as bp
+
+    settings, cfg = load_settings(), _models_cfg()
+    gold = ROOT / settings.data_dir / "gold"
+    out = gold / "bgl_test_results.parquet"
+    if out.exists():
+        print(f"The test months were already scored. Delete {out} to score them again.")
+        print(pl.read_parquet(out))
+        return
+    bundle = pickle.loads((gold / "bgl_lightgbm.pkl").read_bytes())
+    task = bp.load_task(gold, bundle["params"]["lookback"], cfg)
+    episodes = pl.read_parquet(gold / "bgl_episodes.parquet")
+    table = bp.score_all(gold, task, episodes, "test", cfg["predict"]["false_alarms_per_day"])
+    spread = pl.read_parquet(gold / "bgl_spread.parquet").select("episode", "racks")
+    groups = bp.caught_by_group(gold, task, episodes, spread, "test", table)
+    table.write_parquet(out)
+    groups.write_parquet(gold / "bgl_test_groups.parquet")
+    for row in table.iter_rows(named=True):
+        with start_run("phase-3-bgl-test", row["model"]):
+            mlflow.log_metrics({f"test_{k}": v for k, v in row.items() if k != "model"})
+            if row["model"] == cfg["predict"]["final_model"]:
+                mlflow.log_params(bundle["params"])
+                mlflow.log_artifact(gold / "bgl_lightgbm.pkl")
+    print(table)
+    print(groups)
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="signalforge")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -325,6 +357,7 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("detect-hdfs", help="Phase 2: HDFS anomaly detection, rungs 0 to 2")
     sub.add_parser("correlate-bgl", help="Phase 2: BGL early-warning signals")
     sub.add_parser("predict-bgl", help="Phase 3: BGL forecast, rungs 0 to 3 (validation only)")
+    sub.add_parser("score-test-bgl", help="Phase 3: score the locked test months, once")
     deep = sub.add_parser("deep-bgl", help="Phase 3: LSTM or LoRA (needs `uv sync --extra deep`)")
     deep.add_argument("--model", choices=["lstm", "lora"], required=True)
     args = p.parse_args(argv)
@@ -335,6 +368,9 @@ def main(argv: list[str] | None = None) -> int:
         correlate_bgl()
         return 0
 
+    if args.cmd == "score-test-bgl":
+        score_test_bgl()
+        return 0
     if args.cmd == "deep-bgl":
         deep_bgl(args.model)
         return 0
