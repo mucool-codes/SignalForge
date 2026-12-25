@@ -64,3 +64,14 @@ class AlarmScorer:
         ok = self.y[a]
         caught = len(set(self.next_id[a[ok]].tolist()) & self.ids)
         return caught, float((~ok).sum()) / self.days
+
+    def random_caught(self, n_alarms: int, rng: np.random.Generator) -> int:
+        """Episodes caught by `n_alarms` alarms at random quiet steps (same silence rule)."""
+        taken: list[int] = []
+        for i in rng.permutation(len(self.y)):
+            if len(taken) == n_alarms:
+                break
+            if all(abs(self.minute[i] - self.minute[j]) >= self.horizon for j in taken):
+                taken.append(i)
+        hit = [i for i in taken if self.y[i]]
+        return len(set(self.next_id[hit].tolist()) & self.ids)

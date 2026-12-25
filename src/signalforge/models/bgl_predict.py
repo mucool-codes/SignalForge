@@ -173,8 +173,10 @@ def score_all(gold: Path, task: Task, episodes: pl.DataFrame, split: str, budget
         luck.append(target.at(x, val.threshold(v, budget, candidates=40)))
     mean = {k: float(np.mean([r[k] for r in luck])) for k in luck[0]}
     for row in rows:
-        # Share of random runs that catch at least as many episodes. Small = not just luck.
-        row["luck"] = float(np.mean([r["caught"] >= row["caught"] for r in luck]))
+        # Share of random runs with the SAME number of alarms that catch at least as many
+        # episodes. A model that rings more often must also beat more random ringing.
+        runs = [target.random_caught(row["alarms"], rng) for _ in range(500)]
+        row["luck"] = float(np.mean([r >= row["caught"] for r in runs]))
     rows.append({"model": "random_guessing", "threshold": 0.0, **mean, "luck": 0.5})
     return pl.DataFrame(rows, infer_schema_length=None, strict=False).sort(
         "recall", descending=True

@@ -4,6 +4,9 @@ Every bug, bad assumption, leaked label or overfit model gets a row. Newest firs
 
 | Date | What went wrong | How we noticed | Root cause | Lesson / rule added |
 | --- | --- | --- | --- | --- |
+| 2026-12-26 | The first "beats luck" column flattered models that ring more often | Logistic regression looked best on test, at 1.8 false alarms per day | Compared every model with random alarms at a fixed budget, not at its own alarm count | Compare a model with random alarms at the same number of alarms. (Fixed after the test was opened; no model or threshold changed.) |
+| 2026-12-26 | LightGBM looked like the clear validation winner with 8 episodes | Retrained it with 5 seeds: 2, 4, 3, 9 and 9 episodes caught | One lucky seed, on only 112 validation episodes | Repeat small-data results over several seeds before believing a ranking |
+| 2026-12-26 | Alarm thresholds set for 1 false alarm per day gave up to 1.8 per day on test | Compared false alarms per day on validation and test | Behaviour changed between months, and the threshold was never updated | A threshold drifts too: monitor it and re-set it regularly (Phase 5) |
 | 2026-12-23 | Looked at test scores while trying PCA settings | Caught it before choosing | Printed test results in an exploratory loop | Exploratory loops print validation scores only. (Validation chose the same 4 components, so the result stands.) |
 | 2026-12-23 | Called `fetchone()` on a DuckDB relation again | Crash | Same API change as 2026-12-14, repeated from habit | Use `con.execute(sql).fetchone()`; never `con.sql(...).fetchone()` |
 | 2026-12-23 | Phase 1 "precursors" such as MACHINE CHECK turned out to be part of incidents | Excluding lines inside active episodes made them vanish | Counted lines written during an incident as warnings of it | Warnings must come from quiet time, 5+ minutes before the episode |
