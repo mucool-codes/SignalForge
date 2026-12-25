@@ -359,7 +359,7 @@ def investigate(at: str, use_llm: bool) -> None:
         print(f"\nWaiting for you: signalforge approve --run {run_id} --decision yes|no")
 
 
-def evaluate_agents(split: str) -> None:
+def evaluate_agents(split: str, round_: int) -> None:
     """Phase 4: Gemini team against the no-LLM baseline on the same known cases."""
     from signalforge.agents.evaluate import pick_cases, run_cases, summarise
     from signalforge.agents.runner import Team
@@ -368,14 +368,14 @@ def evaluate_agents(split: str) -> None:
     rows = []
     for name, use_llm in (("no_llm", False), ("gemini", True)):
         team = Team(use_llm)
-        res = run_cases(team, pick_cases(team, split, seed))
-        res.write_parquet(team.gold / f"agent_eval_{split}_{name}.parquet")
+        res = run_cases(team, pick_cases(team, split, seed, round_))
+        res.write_parquet(team.gold / f"agent_eval_{split}{round_}_{name}.parquet")
         summary = summarise(res)
-        with start_run("phase-4-agents", f"{split}-{name}"):
+        with start_run("phase-4-agents", f"{split}{round_}-{name}"):
             mlflow.log_params({"split": split, "seed": seed, "llm": team.cfg["llm"]["model"]})
             mlflow.log_metrics(summary)
         rows.append({"team": name, **summary})
-    with pl.Config(tbl_cols=20):
+    with pl.Config(tbl_cols=20, tbl_rows=30):
         print(pl.DataFrame(rows).transpose(include_header=True, column_names="team"))
 
 
@@ -403,6 +403,7 @@ def main(argv: list[str] | None = None) -> int:
     app.add_argument("--note", default="")
     eva = sub.add_parser("evaluate-agents", help="Phase 4: score the agents on known cases")
     eva.add_argument("--split", choices=["validation", "test"], default="validation")
+    eva.add_argument("--round", type=int, default=1, help="each round uses new cases")
     args = p.parse_args(argv)
     if args.cmd == "investigate":
         investigate(args.at, not args.no_llm)
@@ -414,7 +415,7 @@ def main(argv: list[str] | None = None) -> int:
         print("Incident raised." if state.approved else "Report rejected. Saved as feedback.")
         return 0
     if args.cmd == "evaluate-agents":
-        evaluate_agents(args.split)
+        evaluate_agents(args.split, args.round)
         return 0
     if args.cmd == "detect-hdfs":
         detect_hdfs()

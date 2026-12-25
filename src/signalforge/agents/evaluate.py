@@ -14,7 +14,12 @@ from signalforge.agents.runner import Team
 from signalforge.agents.tools import type_of
 
 
-def pick_cases(team: Team, split: str, seed: int) -> pl.DataFrame:
+def pick_cases(team: Team, split: str, seed: int, round_: int = 1) -> pl.DataFrame:
+    """Round 2 draws new cases that no earlier round has used: once a mistake has been read and
+    fixed, the old cases can no longer give an honest score."""
+    used = [pick_cases(team, split, seed, r)["as_of"] for r in range(1, round_)]
+    used = pl.concat(used).implode() if used else []
+    seed += round_ - 1
     ev = team.cfg["evaluation"]
     n_inc, n_quiet = (
         (ev["dev_incidents"], ev["dev_quiet"])
@@ -26,7 +31,7 @@ def pick_cases(team: Team, split: str, seed: int) -> pl.DataFrame:
     kinds = pl.col("first_type").replace_strict(type_of(team.cfg), default="none")
     incidents = (
         episodes.with_columns(true_type=kinds, as_of=pl.col("start") + into)
-        .filter(pl.col("true_type") != "none")
+        .filter(pl.col("true_type") != "none", ~pl.col("as_of").is_in(used))
         .sample(fraction=1, shuffle=True, seed=seed)
         .group_by("true_type", maintain_order=True)
         .head(ev["max_per_type"])
@@ -40,6 +45,7 @@ def pick_cases(team: Team, split: str, seed: int) -> pl.DataFrame:
         & (pl.col("t") < hi)
         & (pl.col("min_since_alert") > team.cfg["window_minutes"] + 5)
         & (pl.col("target_minutes_to_next") > 30)
+        & ~pl.col("t").is_in(used)
     )
     noisy = (pl.col("fatal_recent") + pl.col("error_recent")) > 0
     # Half of the quiet cases contain error lines: these are the ones that tempt a false alarm.

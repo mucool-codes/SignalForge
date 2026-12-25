@@ -18,7 +18,7 @@ def _clean(text: str) -> str:
 def _missing(text: str, support: str) -> list[str]:
     text, support = _clean(text), _clean(support)
     known = set(NUMBER.findall(support))
-    known |= {p for n in known for p in re.split(r"[:,]", n)}
+    known |= {p for n in known for p in re.split(r"[:,-]", n)}
     known |= {n[:5] for n in known if re.fullmatch(r"\d\d:\d\d:\d\d", n)}  # 10:22 for 10:22:40
     places = [p for p in PLACE.findall(text) if p not in support]
     ids_removed = re.sub(r"\bE\d+\b", "", PLACE.sub("", text))

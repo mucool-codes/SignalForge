@@ -14,6 +14,9 @@ numbers. Say "no_incident" when the hour looks routine: a false alarm at night c
 Forecasts are weak evidence. Loud is not the same as serious: one job started with a wrong
 file name writes a thousand lines, while a hardware fault or crash may write a single one. When
 several problems are mixed, name the one that matches past incidents.
+These are not incidents, however many lines they write: a user's own mistake (a program file that is
+missing, too large, not executable or not permitted, or a wrong job setting) and planned service
+(PrepareForService, a Service Action). Nobody needs to be woken for them.
 List the most affected rack first. Incident types:
 {types}"""
 

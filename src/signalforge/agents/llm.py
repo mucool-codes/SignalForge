@@ -68,6 +68,7 @@ def make_chat_model(cfg: dict, cache_path: Path):
     if not os.environ.get("GOOGLE_API_KEY"):
         raise RuntimeError("Set GOOGLE_API_KEY in .env (see .env.example).")
     warnings.filterwarnings("ignore", message=".*sampling.*")
+    warnings.filterwarnings("ignore", message=".*`loads` is in beta.*")
     return ChatGoogleGenerativeAI(
         model=c["model"],
         timeout=c["timeout_seconds"],
