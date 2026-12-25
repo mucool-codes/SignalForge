@@ -145,3 +145,7 @@ tests/                 mirrors src/
 - Small-data results get repeated over several random seeds before a model is called better
   (2026-12-26).
 - Always show what random alarms would score at the same number of alarms (2026-12-26).
+- After reading an agent's mistakes and fixing its prompt, score it on new cases
+  (`evaluate-agents --round N`), never on the ones just read (2026-12-26).
+- Do not show or use an LLM's self-reported confidence; it said "high" on every wrong answer
+  (2026-12-26).

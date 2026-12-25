@@ -1,0 +1,51 @@
+# The agents' LLM. Swap the provider or model here; no agent names a provider in code.
+llm:
+  provider: google          # built by one factory: src/signalforge/agents/llm.py
+  model: gemini-3.5-flash-lite
+  timeout_seconds: 60
+  max_retries: 4
+  calls_per_minute: 12      # Google's free tier allows 15 for this model
+  cache: true               # saved answers in data/llm_cache.db, so repeat runs cost nothing
+
+limits:
+  llm_calls_per_run: 12
+  investigator_rounds: 4
+  report_rewrites: 2
+
+window_minutes: 60          # how much of the log the team looks at
+recent_minutes: 15          # the part compared with past incidents
+compare_days: 7             # "normal" is the week before
+match_threshold: 0.65       # no-LLM baseline: call an incident at this similarity (dev months)
+
+evaluation:
+  minutes_into_incident: 5
+  incidents: 15
+  quiet: 15
+  max_per_type: 4
+  parallel: 4               # cases at the same time
+  dev_incidents: 6
+  dev_quiet: 6
+
+# loghub's 40 alert labels, grouped into types a person would recognise.
+incident_types:
+  processor_memory:
+    means: processor, cache or memory hardware fault (machine check, TLB, storage interrupt)
+    labels: [KERNMC, KERNDTLB, KERNSTOR, KERNTLBE, KERNFLOAT, KERNPROG, KERNBIT, KERNEXT, MMCS]
+  power:
+    means: power module or power supply fault
+    labels: [KERNPOW, MONPOW, MONILL, KERNSERV]
+  network:
+    means: link, torus, tree, ethernet or control-connection fault
+    labels: [KERNSOCK, KERNCON, KERNNOETH, KERNREC, LINKIAP, LINKPAP, LINKDISC, LINKBLL, APPTORUS]
+  file_system:
+    means: the shared file system (Lustre, NFS) cannot be mounted
+    labels: [KERNMNT, KERNMNTF]
+  job_io:
+    means: the I/O daemon (ciod) lost contact with a job or could not start it
+    labels: [APPSEV, APPREAD, APPRES, APPTO, APPOUT, APPCHILD, APPALLOC, APPUNAV, APPBUSY]
+  kernel_crash:
+    means: the node's kernel or run-time system stopped (panic, terminated, assertion)
+    labels: [KERNTERM, KERNRTSP, KERNRTSA, KERNPAN, KERNMICRO]
+  control_system:
+    means: a control server (mmcs, ciodb, monitor) exited or crashed
+    labels: [MASABNORM, MASNORM, MONNULL]

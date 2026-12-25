@@ -4,6 +4,9 @@ Every bug, bad assumption, leaked label or overfit model gets a row. Newest firs
 
 | Date | What went wrong | How we noticed | Root cause | Lesson / rule added |
 | --- | --- | --- | --- | --- |
+| 2026-12-26 | Gemini raised 6 false alarms on 15 quiet times | Read every wrong report in round 1 | The prompt never said that a user's own mistake or planned service is not an incident | Tell an LLM what does not count, and retest on new cases, not on the ones you just read |
+| 2026-12-26 | Gemini said "high" confidence on all 60 reports, 10 of them wrong | Counted right answers per confidence level | An LLM's stated confidence is just more text | Never show or use an LLM's own confidence without checking it against results |
+| 2026-12-26 | The practice cases were too easy: 12 of 12, then 22 of 30 on the test | Compared practice and test scores | Only 12 practice cases, few with user errors | Put the hard, tempting cases into the practice set |
 | 2026-12-26 | The first "beats luck" column flattered models that ring more often | Logistic regression looked best on test, at 1.8 false alarms per day | Compared every model with random alarms at a fixed budget, not at its own alarm count | Compare a model with random alarms at the same number of alarms. (Fixed after the test was opened; no model or threshold changed.) |
 | 2026-12-26 | LightGBM looked like the clear validation winner with 8 episodes | Retrained it with 5 seeds: 2, 4, 3, 9 and 9 episodes caught | One lucky seed, on only 112 validation episodes | Repeat small-data results over several seeds before believing a ranking |
 | 2026-12-26 | Alarm thresholds set for 1 false alarm per day gave up to 1.8 per day on test | Compared false alarms per day on validation and test | Behaviour changed between months, and the threshold was never updated | A threshold drifts too: monitor it and re-set it regularly (Phase 5) |

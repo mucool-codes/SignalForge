@@ -1,4 +1,4 @@
-.PHONY: setup ingest-sample phase-1 phase-2 phase-3 notebooks lint test mlflow
+.PHONY: setup ingest-sample phase-1 phase-2 phase-3 phase-4 notebooks lint test mlflow
 
 setup:          ## install everything into .venv
 	uv sync
@@ -19,6 +19,9 @@ phase-3:        ## BGL forecast ladder, deep models, then the one-time test scor
 	uv run --extra deep signalforge deep-bgl --model lstm
 	uv run --extra deep signalforge deep-bgl --model lora
 	uv run signalforge score-test-bgl
+
+phase-4:        ## test the agents on known cases (needs phase-3 and GOOGLE_API_KEY in .env)
+	uv run signalforge evaluate-agents --split test
 
 notebooks:      ## re-run the exploration notebooks and refresh the report charts
 	cd notebooks && uv run jupyter nbconvert --to notebook --execute --inplace *.ipynb
