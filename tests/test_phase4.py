@@ -11,6 +11,7 @@ from signalforge.agents.graph import build_graph
 from signalforge.agents.llm import LimitReached, Llm
 from signalforge.agents.state import Claim, Evidence, Report, State
 from signalforge.agents.tools import Toolbox, build_history
+from signalforge.agents.triage import triage
 from signalforge.config import ROOT
 
 T0 = datetime(2005, 6, 1)
@@ -58,6 +59,7 @@ def world(tmp_path, monkeypatch):
 
 def _look(box):
     box.activity(), box.unusual(), box.locations(), box.similar(), box.lines(2), box.lines(3)
+    box.track_record()
     return [e.text for e in box.evidence]
 
 
@@ -104,7 +106,6 @@ def _report(text, ids=("E1",), summary="Rack R07 failed."):
         verdict="incident",
         incident_type="power",
         racks=["R07"],
-        confidence="high",
         summary=summary,
         claims=[Claim(text=text, evidence=list(ids))],
         next_step="Look.",
@@ -135,3 +136,27 @@ def test_call_limit():
     llm = Llm(model=None, max_calls=0)
     with pytest.raises(LimitReached):
         llm.call(State(as_of=T0), None, [])
+
+
+@pytest.mark.parametrize(
+    ("kind", "closest", "share", "level", "confidence"),
+    [
+        ("power", "power", 0.9, "alarm", "high"),
+        ("power", "network", 0.9, "alarm", "medium"),
+        ("job_io", "none", 0.0, "needs_a_look", "low"),  # only the LLM believes in it
+        ("none", "none", 0.0, "quiet", "high"),
+        ("none", "none", 0.9, "needs_a_look", "low"),  # the LLM waved away a risky error
+        ("none", "power", 0.0, "needs_a_look", "low"),
+    ],
+)
+def test_triage(kind, closest, share, level, confidence):
+    r = _report("x")
+    r.incident_type, r.verdict = kind, "no_incident" if kind == "none" else "incident"
+    s = State(as_of=T0, report=r, closest_type=closest, similarity=0.9, track_share=share)
+    t = triage(s, CFG)
+    assert (t.level, t.confidence) == (level, confidence)
+
+
+def test_track_record_counts_only_the_past(world):
+    box = Toolbox(T0 + timedelta(days=9, minutes=5), world, world, CFG)
+    assert box.error_history() == {2: (1, 1)}  # the day-3 crash, not the one happening now

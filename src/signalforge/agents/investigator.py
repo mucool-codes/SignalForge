@@ -4,6 +4,7 @@ from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import tool
 
 from signalforge.agents.llm import DATA_RULE, Llm
+from signalforge.agents.prompts import guidance
 from signalforge.agents.state import State
 from signalforge.agents.tools import Toolbox
 
@@ -13,10 +14,7 @@ idea, then stop. Look for evidence against it too: this machine writes many FATA
 in normal operation. A new, rare error in the last minutes, or a strong match with a past incident,
 points to an incident. Loud is not the same as serious: one job started with a wrong
 file name writes a thousand lines, while a hardware fault or crash may write a single one. When
-several problems are mixed, name the one that matches past incidents.
-These are not incidents, however many lines they write: a user's own mistake (a program file that is
-missing, too large, not executable or not permitted, or a wrong job setting) and planned service
-(PrepareForService, a Service Action). Nobody needs to be woken for them.
+several problems are mixed, name the one that matches past incidents.{not_incidents}
 Finish with at most 6 sentences: your conclusion, the racks, and the evidence ids (such as E3) that
 support it."""
 
@@ -45,7 +43,10 @@ def run(state: State, tools: Toolbox, llm: Llm | None, rounds: int) -> None:
         return  # the baseline decides from the similarity search alone
     available = {t.name: t for t in _tools(tools)}
     model = llm.model.bind_tools(list(available.values()))
-    messages = [SystemMessage(f"{SYSTEM}\n\n{DATA_RULE}"), HumanMessage(state.evidence_text())]
+    messages = [
+        SystemMessage(f"{guidance(SYSTEM, tools.cfg)}\n\n{DATA_RULE}"),
+        HumanMessage(state.evidence_text()),
+    ]
     for _ in range(rounds):
         answer = llm.call(state, model, messages)
         messages.append(answer)

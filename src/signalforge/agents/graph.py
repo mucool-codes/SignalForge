@@ -1,7 +1,7 @@
 """The LangGraph graph: who runs when, and the pause for a human.
 
 parser -> analyst -> supervisor -> (correlation | predictor | investigator)* -> reporter
-       -> approval (pauses for a person when the verdict is "incident")
+       -> approval (pauses for a person unless the triage says "quiet")
 """
 
 from langgraph.graph import END, START, StateGraph
@@ -15,6 +15,7 @@ from signalforge.agents import (
     predictor,
     reporter,
     supervisor,
+    triage,
 )
 from signalforge.agents.llm import Llm
 from signalforge.agents.state import State
@@ -37,12 +38,17 @@ def build_graph(tools: Toolbox | None, llm: Llm | None, cfg: dict, checkpointer)
 
         return step
 
+    def report(state: State) -> None:
+        reporter.run(state, tools, llm, limits["report_rewrites"])
+        state.triage = triage.triage(state, cfg)
+
     def approval(state: State) -> dict:
         # LangGraph runs this node again from the top when the person answers, so nothing
         # that costs money or writes a file may sit above the interrupt.
-        if state.report.verdict != "incident":
+        if state.triage.level == "quiet":
             return {"approved": None}
-        return {"approved": bool(interrupt(state.report.model_dump()))}
+        ask = {"triage": state.triage.model_dump(), "report": state.report.model_dump()}
+        return {"approved": bool(interrupt(ask))}
 
     g = StateGraph(State)
     g.add_node("parser", node("parser", lambda s: parser.run(s, tools)))
@@ -59,7 +65,7 @@ def build_graph(tools: Toolbox | None, llm: Llm | None, cfg: dict, checkpointer)
     )
     g.add_node(
         "reporter",
-        node("reporter", lambda s: reporter.run(s, tools, llm, limits["report_rewrites"])),
+        node("reporter", report),
     )
     g.add_node("approval", approval)
 

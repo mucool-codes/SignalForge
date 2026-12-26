@@ -4,13 +4,22 @@ llm:
   model: gemini-3.5-flash-lite
   timeout_seconds: 60
   max_retries: 4
-  calls_per_minute: 12      # Google's free tier allows 15 for this model
+  calls_per_minute: 13      # Google's free tier allows 15 for this model
   cache: true               # saved answers in data/llm_cache.db, so repeat runs cost nothing
 
 limits:
   llm_calls_per_run: 12
   investigator_rounds: 4
   report_rewrites: 2
+
+# Fixes for false alarms, tested one at a time (docs/reports/phase-4b.md).
+fixes:
+  not_incidents: true       # the prompt says what is not an incident (users' mistakes, service)
+  history_check: false      # show how often a message appeared without an incident
+  second_look: false        # argue against your own answer when the similarity search disagrees
+
+triage:
+  track_share: 0.5          # an error is incident-prone if half its appearances came with one
 
 window_minutes: 60          # how much of the log the team looks at
 recent_minutes: 15          # the part compared with past incidents
@@ -19,12 +28,17 @@ match_threshold: 0.65       # no-LLM baseline: call an incident at this similari
 
 evaluation:
   minutes_into_incident: 5
-  incidents: 15
-  quiet: 15
-  max_per_type: 4
   parallel: 4               # cases at the same time
-  dev_incidents: 6
-  dev_quiet: 6
+  # Each round draws moments no earlier round used. "tempting" quiet times contain errors;
+  # with `rare: true` those errors are also unusual for the week, which is harder.
+  rounds:
+    validation:
+      1: {incidents: 6, quiet: 6, tempting: 3, max_per_type: 4, rare: false}
+      2: {incidents: 18, quiet: 36, tempting: 28, max_per_type: 4, rare: true}
+    test:
+      1: {incidents: 15, quiet: 15, tempting: 8, max_per_type: 4, rare: false}
+      2: {incidents: 15, quiet: 15, tempting: 8, max_per_type: 4, rare: false}
+      3: {incidents: 30, quiet: 30, tempting: 20, max_per_type: 10, rare: true}
 
 # loghub's 40 alert labels, grouped into types a person would recognise.
 incident_types:

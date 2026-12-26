@@ -20,7 +20,7 @@ from signalforge.config import ROOT, load_settings
 # The only classes a saved run may bring back to life.
 SERDE = JsonPlusSerializer(
     allowed_msgpack_modules=[
-        ("signalforge.agents.state", n) for n in ("Evidence", "Report", "Claim")
+        ("signalforge.agents.state", n) for n in ("Evidence", "Report", "Claim", "Triage")
     ]
 )
 
@@ -69,6 +69,8 @@ def save_feedback(path: Path, run_id: str, state: State, note: str) -> None:
         {
             "run_id": [run_id],
             "as_of": [state.as_of],
+            "level": [state.triage.level],
+            "confidence": [state.triage.confidence],
             "incident_type": [state.report.incident_type],
             "racks": [",".join(state.report.racks)],
             "summary": [state.report.summary],
@@ -83,10 +85,10 @@ def save_feedback(path: Path, run_id: str, state: State, note: str) -> None:
 
 
 def show(state: State) -> str:
-    r = state.report
+    r, t = state.report, state.triage
     lines = [
-        f"{r.verdict.upper()}  type: {r.incident_type}  racks: {', '.join(r.racks) or '-'}  "
-        f"confidence: {r.confidence}",
+        f"{t.level.replace('_', ' ').upper()}  confidence: {t.confidence}  ({t.why})",
+        f"{r.verdict}  type: {r.incident_type}  racks: {', '.join(r.racks) or '-'}",
         r.summary,
         *[f"  - {c.text} [{', '.join(c.evidence)}]" for c in r.claims],
         f"Next step: {r.next_step}",
