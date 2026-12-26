@@ -149,3 +149,7 @@ tests/                 mirrors src/
   (`evaluate-agents --round N`), never on the ones just read (2026-12-26).
 - Do not show or use an LLM's self-reported confidence; it said "high" on every wrong answer
   (2026-12-26).
+- Set trained models' alarm limits at 0.5 false alarms per day on validation to stay under 1 on
+  new months, and always report catches together with false alarms (2026-12-26).
+- Compare a watch list with random picks of the same kind of chip (I/O chips), and score
+  single-chip and system-wide incidents apart (2026-12-26).
