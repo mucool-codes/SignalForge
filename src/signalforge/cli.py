@@ -313,6 +313,167 @@ def deep_bgl(which: str) -> None:
     print(bp.score_all(gold, task, episodes, "validation", cfg["predict"]["false_alarms_per_day"]))
 
 
+def repeat_deep(which: str, seeds: list[int]) -> None:
+    """Phase 3b: the same LSTM or LoRA training again with other random seeds. Saves the
+    scores of each seed and prints nothing about the test months."""
+    from signalforge.config import ROOT
+    from signalforge.features.bgl_sequences import events
+    from signalforge.models import bgl_predict as bp
+
+    settings, cfg = load_settings(), _models_cfg()
+    gold = ROOT / settings.data_dir / "gold"
+    lookback = cfg["bgl"]["lookback_minutes"]
+    task = bp.load_task(gold, lookback, cfg)
+    ev = events(settings.silver_dir() / "bgl_full.parquet")
+    names = pl.read_parquet(settings.silver_dir() / "bgl_full_templates.parquet")
+    names = dict(zip(names["template_id"], names["template"], strict=True))
+    for seed in seeds:
+        if (gold / "bgl_seeds" / f"{which}_{seed}.parquet").exists():
+            print(which, seed, "already done")
+            continue
+        if which == "lstm":
+            from signalforge.models import bgl_lstm
+
+            _, scores, history = bgl_lstm.train(
+                task, ev, lookback, cfg["lstm"], cfg["bgl"]["train_end"], seed
+            )
+        else:
+            from signalforge.models import bgl_lora
+
+            _, scores, history, _ = bgl_lora.train(task, ev, names, lookback, cfg["lora"], seed)
+        bp.save_scores(gold, f"{which}_{seed}", task, scores, folder="bgl_seeds")
+        with start_run("phase-3b-seeds", f"{which}_{seed}"):
+            mlflow.log_params({"seed": seed, "model": which, **cfg[which]})
+            for h in history:
+                mlflow.log_metrics({k: v for k, v in h.items() if k != "epoch"}, step=h["epoch"])
+        best = max(h["val_pr_auc"] for h in history)
+        print(which, seed, f"epochs {len(history)}, best validation PR-AUC {best:.3f}", flush=True)
+
+
+def alarm_margin() -> None:
+    """Phase 3b: replay the earlier months to see how strict an alarm limit must be."""
+    import pickle
+
+    from signalforge.config import ROOT
+    from signalforge.models import alarm_margin as am
+    from signalforge.models import bgl_predict as bp
+
+    settings, cfg = load_settings(), _models_cfg()
+    gold, c, seed = ROOT / settings.data_dir / "gold", cfg["alarm_margin"], cfg["seed"]
+    task = bp.load_task(gold, cfg["bgl"]["lookback_minutes"], cfg)
+    bundle = pickle.loads((gold / "bgl_lightgbm.pkl").read_bytes())
+    best = {k: v for k, v in bundle["params"].items() if k != "lookback"}
+    best["n_estimators"] = bundle["model"].estimators_[0].n_estimators
+    models = {
+        "logistic_regression": lambda: bp.logistic(seed),
+        "random_forest": lambda: bp.forest(cfg["predict"]["random_forest_trees"], seed),
+        "lightgbm_team": lambda: bp.lgbm_team(best, seed, cfg["predict"]["team_size"]),
+    }
+    r = am.replay(
+        task,
+        pl.read_parquet(gold / "bgl_episodes.parquet"),
+        models,
+        c["first_period"],
+        cfg["bgl"]["validation_end"],
+        c["targets"],
+    )
+    target, table = am.choose(r, cfg["predict"]["false_alarms_per_day"], c["share_within_budget"])
+    r.write_parquet(gold / "bgl_alarm_margin.parquet")
+    with start_run("phase-3b-alarm-margin", "replay"):
+        mlflow.log_params({k: v for k, v in c.items() if k != "targets"})
+        for row in table.iter_rows(named=True):
+            mlflow.log_metrics(
+                {k: v for k, v in row.items() if k != "target"}, int(row["target"] * 100)
+            )
+        mlflow.log_metric("chosen_target", target or 0)
+    print(table)
+    print("loosest target that keeps the budget:", target)
+
+
+def watch_chips(split: str) -> None:
+    """Phase 3b: which chip fails next? Walk-forward on the earlier months, or the test
+    months once."""
+    from signalforge.config import ROOT
+    from signalforge.features import bgl_chips as bc
+    from signalforge.models import chip_watch as cw
+
+    settings, cfg = load_settings(), _models_cfg()
+    gold, c, b, seed = ROOT / settings.data_dir / "gold", cfg["chips"], cfg["bgl"], cfg["seed"]
+    out = gold / f"bgl_chip_ranks_{split}.parquet"
+    if split == "test" and out.exists():
+        print(f"The test months were already scored. Delete {out} to score them again.")
+        print(cw.summary(pl.read_parquet(out)))
+        return
+    episodes = pl.read_parquet(gold / "bgl_episodes.parquet")
+    if split == "validation":
+        episodes = episodes.filter(pl.col("split") != "test")
+    log = bc.load(
+        settings.silver_dir() / "bgl_full.parquet",
+        episodes,
+        b["train_end"],
+        c["first_minutes"],
+        b["min_lead_minutes"],
+        c["min_chips"],
+    )
+    f = bc.ChipFeatures(log)
+    if split == "validation":
+        blocks = [(log.index(lo), log.index(hi)) for lo, hi in c["blocks"]]
+    else:
+        blocks = [(log.index(b["validation_end"]), log.days)]
+    parts = []
+    for lo, hi in blocks:
+        x, y, w = cw.training_rows(
+            f, range(c["first_train_day"], lo), c["target"], c["negatives"], seed
+        )
+        scorers = cw.baselines(f)
+        for name in ("logistic_regression", "lightgbm"):
+            fitted = cw.fit(name, x, y, w, seed)
+            scorers[name] = lambda x, m=fitted: cw.predict(m, x)
+        parts.append(cw.ranks(f, range(lo, hi), scorers, seed).with_columns(block=pl.lit(lo)))
+    r = pl.concat(parts)
+    r.write_parquet(out)
+    table = cw.summary(r)
+    for name in table["model"].unique():
+        with start_run("phase-3b-chips", f"{split}_{name}"):
+            mlflow.log_params({"seed": seed, **{k: v for k, v in c.items() if k != "blocks"}})
+            for row in table.filter(pl.col("model") == name).iter_rows(named=True):
+                kind = row["kind"].replace(",", "").replace(" ", "_")
+                mlflow.log_metrics(
+                    {f"{kind}_{k}": v for k, v in row.items() if k not in ("kind", "model")}
+                )
+    with pl.Config(tbl_rows=50):
+        print(table)
+
+
+def second_look() -> None:
+    """Phase 3b: score every seed and the stricter limits on the test months, once."""
+    from signalforge.config import ROOT
+    from signalforge.models import bgl_predict as bp
+    from signalforge.models import second_look as sl
+
+    settings, cfg = load_settings(), _models_cfg()
+    gold = ROOT / settings.data_dir / "gold"
+    out = gold / "bgl_second_look.parquet"
+    if out.exists():
+        table = pl.read_parquet(out)
+        print(f"The second look was already taken. Delete {out} to repeat it.")
+    else:
+        done = len(list((gold / "bgl_seeds").glob("*.parquet")))
+        if done < 2 * cfg["repeat"]["seeds"]:
+            raise SystemExit(f"Only {done} seed runs are saved. Finish `repeat-deep` first.")
+        task = bp.load_task(gold, cfg["bgl"]["lookback_minutes"], cfg)
+        episodes = pl.read_parquet(gold / "bgl_episodes.parquet")
+        targets = [cfg["predict"]["false_alarms_per_day"], cfg["alarm_margin"]["chosen_target"]]
+        table = sl.score(gold, task, episodes, targets)
+        table.write_parquet(out)
+        for row in table.iter_rows(named=True):
+            with start_run("phase-3b-second-look", f"{row['model']}_{row['target']}"):
+                mlflow.log_metrics({k: v for k, v in row.items() if k not in ("model", "family")})
+    with pl.Config(tbl_rows=80, tbl_cols=20):
+        print(table)
+        print(sl.seed_summary(table))
+
+
 def score_test_bgl() -> None:
     """Phase 3, last step: unlock the test months, once, for every saved model."""
     import pickle
@@ -394,6 +555,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("score-test-bgl", help="Phase 3: score the locked test months, once")
     deep = sub.add_parser("deep-bgl", help="Phase 3: LSTM or LoRA (needs `uv sync --extra deep`)")
     deep.add_argument("--model", choices=["lstm", "lora"], required=True)
+    rep = sub.add_parser("repeat-deep", help="Phase 3b: LSTM or LoRA again with other seeds")
+    rep.add_argument("--model", choices=["lstm", "lora"], required=True)
+    rep.add_argument("--seeds", type=int, nargs="+", help="default: every seed in the config")
+    sub.add_parser("alarm-margin", help="Phase 3b: how strict must an alarm limit be?")
+    wat = sub.add_parser("watch-chips", help="Phase 3b: daily list of chips likely to fail")
+    wat.add_argument("--split", choices=["validation", "test"], default="validation")
+    sub.add_parser("second-look", help="Phase 3b: score seeds and stricter limits on test, once")
     inv = sub.add_parser("investigate", help="Phase 4: agents investigate one moment in BGL")
     inv.add_argument("--at", required=True, help='for example "2005-12-01 10:00"')
     inv.add_argument("--no-llm", action="store_true", help="use the fixed-logic baseline")
@@ -429,6 +597,20 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "deep-bgl":
         deep_bgl(args.model)
+        return 0
+    if args.cmd == "alarm-margin":
+        alarm_margin()
+        return 0
+    if args.cmd == "watch-chips":
+        watch_chips(args.split)
+        return 0
+    if args.cmd == "second-look":
+        second_look()
+        return 0
+    if args.cmd == "repeat-deep":
+        first = _models_cfg()["seed"]
+        every = range(first, first + _models_cfg()["repeat"]["seeds"])
+        repeat_deep(args.model, args.seeds or list(every))
         return 0
     if args.cmd == "predict-bgl":
         predict_bgl()
