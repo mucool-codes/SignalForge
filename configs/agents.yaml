@@ -16,7 +16,7 @@ limits:
 fixes:
   not_incidents: true       # the prompt says what is not an incident (users' mistakes, service)
   history_check: false      # show how often a message appeared without an incident
-  second_look: false        # argue against your own answer when the similarity search disagrees
+  second_look: true         # argue against your own answer when the similarity search disagrees
 
 triage:
   track_share: 0.5          # an error is incident-prone if half its appearances came with one
