@@ -30,6 +30,7 @@ class FileCache(BaseCache):
 
     def __init__(self, path: Path):
         self.lock = threading.Lock()
+        self.added = 0  # answers that were not saved before, so each one cost a real call
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.execute(
             "create table if not exists answers (prompt text, llm text, answer text, "
@@ -50,6 +51,7 @@ class FileCache(BaseCache):
                 (prompt, llm_string, dumps(list(return_val))),
             )
             self.db.commit()
+            self.added += 1
 
     def clear(self, **kwargs):
         self.db.execute("delete from answers")
@@ -83,11 +85,19 @@ class Llm:
 
     def __init__(self, model, max_calls: int):
         self.model, self.max_calls = model, max_calls
+        self.total = 0
+
+    @property
+    def sent(self) -> int:
+        """Calls that really went to the provider; saved answers are free."""
+        cache = getattr(self.model, "cache", None)
+        return cache.added if isinstance(cache, FileCache) else self.total
 
     def call(self, state: State, model, messages: list):
         if state.llm_calls >= self.max_calls:
             raise LimitReached(f"{self.max_calls} LLM calls used")
         state.llm_calls += 1
+        self.total += 1
         out = model.invoke(messages)
         raw = out["raw"] if isinstance(out, dict) else out
         state.tokens += (raw.usage_metadata or {}).get("total_tokens", 0)

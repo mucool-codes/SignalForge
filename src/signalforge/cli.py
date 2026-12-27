@@ -520,6 +520,39 @@ def investigate(at: str, use_llm: bool) -> None:
         print(f"\nWaiting for you: signalforge approve --run {run_id} --decision yes|no")
 
 
+def make_replay(use_gemini: bool | None = None):
+    import yaml
+
+    from signalforge.config import ROOT
+    from signalforge.serve.replay import Replay
+    from signalforge.serve.reports import Reports
+    from signalforge.serve.source import load_checkpoints
+
+    settings = load_settings()
+    cfg = yaml.safe_load((ROOT / "configs" / "serve.yaml").read_text())
+    if use_gemini is not None:
+        cfg["reports"]["use_gemini"] = use_gemini
+    data = ROOT / settings.data_dir
+    saved = load_checkpoints(settings.silver_dir(), data / "gold", _models_cfg())
+    return Replay(saved, cfg, lambda cb: Reports(data, data / "gold", cfg["reports"], cb))
+
+
+def serve(host: str | None, port: int | None, no_llm: bool) -> None:
+    """Phase 5: the live dashboard, on this computer only."""
+    import uvicorn
+
+    from signalforge.serve.app import create_app
+
+    replay = make_replay(use_gemini=False if no_llm else None)
+    host, port = host or replay.cfg["host"], port or replay.cfg["port"]
+    replay.start()
+    print(f"Open http://localhost:{port} in your browser. Press Ctrl+C here to stop.")
+    # Open pages keep a connection alive, so do not wait long for them when stopping.
+    uvicorn.run(
+        create_app(replay), host=host, port=port, log_level="warning", timeout_graceful_shutdown=2
+    )
+
+
 def evaluate_agents(split: str, round_: int, fixes: str | None) -> None:
     """Phase 4: Gemini team against the no-LLM baseline on the same known cases."""
     from signalforge.agents.evaluate import pick_cases, run_cases, summarise
@@ -576,7 +609,14 @@ def main(argv: list[str] | None = None) -> int:
     eva.add_argument("--split", choices=["validation", "test"], default="validation")
     eva.add_argument("--round", type=int, default=1, help="each round uses new cases")
     eva.add_argument("--fixes", help="comma list that replaces `fixes` in configs/agents.yaml")
+    srv = sub.add_parser("serve", help="Phase 5: the live dashboard at http://localhost:8000")
+    srv.add_argument("--host", help="default 127.0.0.1: only this computer")
+    srv.add_argument("--port", type=int)
+    srv.add_argument("--no-llm", action="store_true", help="write reports without Gemini")
     args = p.parse_args(argv)
+    if args.cmd == "serve":
+        serve(args.host, args.port, args.no_llm)
+        return 0
     if args.cmd == "investigate":
         investigate(args.at, not args.no_llm)
         return 0
