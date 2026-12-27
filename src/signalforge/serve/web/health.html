@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignalForge: model health</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><strong>SignalForge</strong> <span class="muted">Can the tool still be trusted on new logs?</span></div>
+    <nav><a href="/">Live replay</a> <a href="/web/health.html" aria-current="page">Model health</a></nav>
+  </header>
+  <p id="problem" role="alert" hidden></p>
+  <h1 id="headline">Loading the weekly checks…</h1>
+
+  <div id="content" hidden>
+    <section>
+      <h2>New kinds of log message, per week</h2>
+      <p class="muted">Kinds of message that no other training week contained. Many new kinds mean our rules and models are reading a log they weren't built for.</p>
+      <div id="kinds" class="weeks"></div>
+    </section>
+    <section>
+      <h2>How unusual the counts were, per week</h2>
+      <p class="muted">The usual drift check: counts of lines, errors and incidents, compared with the training months. Higher is more unusual.</p>
+      <div id="score" class="weeks"></div>
+      <p id="weeks-note"></p>
+      <details><summary>Show both charts as a table</summary><div class="scroll"><table id="weeks-table"></table></div></details>
+    </section>
+    <section>
+      <h2>Does retraining every month help?</h2>
+      <p class="muted" id="plans-intro"></p>
+      <div class="scroll"><table id="plans"></table></div>
+      <p class="key muted"><span><i class="dot"></i>caught (middle run, line = lowest to highest)</span><span><i class="luck"></i>what the same number of random alarms would catch</span></p>
+      <p id="plans-note"></p>
+    </section>
+    <section id="hdfs-part" hidden>
+      <h2>HDFS: finding failed file blocks</h2>
+      <p class="muted">A separate, offline test on 115,015 blocks, 3,369 of them failed. It finds failures after the fact and does not predict them.</p>
+      <div class="scroll"><table id="hdfs"></table></div>
+      <p class="after">The last two scores look too good, but we checked: the answers in this dataset were made by fixed rules about which messages appear, so a model only has to learn those rules.</p>
+    </section>
+  </div>
+</main>
+<script type="module" src="/web/health.js"></script>
+</body>
+</html>
