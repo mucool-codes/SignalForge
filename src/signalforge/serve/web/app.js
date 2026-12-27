@@ -1,5 +1,6 @@
 // Draws what the store holds, and sends clicks to the service.
 
+import { $, call, el, num, plural, problem } from "./dom.js";
 import { BIN, BINS, MESSAGES, apply, createStore, minute, todaysIncidents, todaysWarnings, waitingReports } from "./store.js";
 
 const DAY = 1440;
@@ -18,22 +19,13 @@ const TYPES = {
 const LEVELS = { alarm: "Alarm", needs_a_look: "Needs a look", quiet: "Quiet" };
 const OUTCOMES = { waiting: "waiting to see", incident: "an incident followed", nothing: "nothing followed" };
 
-const $ = (id) => document.getElementById(id);
 const store = createStore();
 const ui = { summary: null, picked: null, rack: null, tip: null, dragging: false, error: "" };
 
-const num = (n) => n.toLocaleString("en-US");
-const plural = (n, word) => `${num(n)} ${word}${n === 1 ? "" : "s"}`;
 const hhmm = (m) => [Math.floor(m / 60), Math.floor(m % 60)].map((x) => String(x).padStart(2, "0")).join(":");
 const level = (n) => (n >= 1000 ? 4 : n >= 100 ? 3 : n >= 10 ? 2 : n >= 1 ? 1 : 0);
 const sum = (list, from, to) => list.slice(from, to).reduce((a, b) => a + b, 0);
 const typeName = (t) => TYPES[t] ?? t;
-
-function el(tag, props = {}, ...children) {
-  const node = Object.assign(document.createElement(tag), props);
-  node.append(...children);
-  return node;
-}
 
 function paths(svg, list) {
   svg.replaceChildren(...list.map(({ d, fill }) => {
@@ -283,18 +275,6 @@ function drawForecast() {
 }
 
 // --- Talking to the service
-
-async function call(url, body) {
-  const res = await fetch(url, body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(typeof data.detail === "string" ? data.detail : `the service answered ${res.status}`);
-  return data;
-}
-
-function problem(text) {
-  $("problem").hidden = !text;
-  $("problem").textContent = text;
-}
 
 const replay = (change) => call("/api/replay", change).then(() => problem("")).catch((e) => problem(`The replay did not change: ${e.message}.`));
 

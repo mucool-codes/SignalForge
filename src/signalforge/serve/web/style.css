@@ -91,3 +91,40 @@ details .raw { margin: 0 0 12px; max-height: 260px; overflow: auto; white-space:
 #forecast-note { margin-top: 10px; font-size: 14px; }
 .raw { padding: 10px 12px; border-radius: 5px; background: var(--panel); font: 13px/1.5 var(--mono); overflow-wrap: anywhere; }
 @media (max-width: 600px) { main { padding: 16px 16px 32px; } h1 { font-size: 26px; } }
+
+/* Both pages */
+nav { display: flex; gap: 4px; margin-right: auto; }
+nav a { padding: 10px 14px; border-radius: 6px; color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--text); }
+nav a[aria-current] { background: var(--panel); color: var(--text); }
+nav a:focus-visible, summary:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+/* Model health */
+#content { display: flex; flex-direction: column; gap: 44px; max-width: 1100px; }
+#content p { margin: 0 0 14px; max-width: 75ch; }
+#content .after { margin-top: 14px; }
+.plot { position: relative; display: flex; align-items: end; height: 180px; border-bottom: 1px solid var(--edge); }
+.week { flex: 1; height: 100%; display: flex; align-items: end; padding: 0 2px; }
+.week i { flex: 1; min-height: 1px; border-radius: 3px 3px 0 0; background: var(--volume); }
+.week i.over { background: var(--alert); }
+.week:hover i { filter: brightness(1.25); }
+.limit { position: absolute; left: 0; right: 0; border-top: 1px solid var(--text); pointer-events: none; }
+.limit span { position: absolute; left: 0; bottom: 3px; padding: 0 4px; background: var(--ground); font-size: 13px; }
+.cut { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--muted); pointer-events: none; }
+.cut span { position: absolute; top: 0; right: 8px; font-size: 13px; color: var(--muted); white-space: nowrap; }
+.months { display: flex; font-size: 13px; margin-top: 4px; }
+.months span { flex: 1; width: 0; white-space: nowrap; }
+#content .readout { margin: 6px 0 14px; font-size: 13px; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th { color: var(--muted); font-weight: 400; text-align: left; }
+th, td { padding: 9px 16px 9px 0; border-bottom: 1px solid var(--line); }
+#plans tbody tr:first-child { font-weight: 600; }
+.range { position: relative; width: 300px; height: 16px; }
+.range i { position: absolute; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--volume); }
+.range .dot { top: 2px; margin-left: -6px; }
+.line { top: 7px; height: 2px; background: var(--volume); }
+.luck { width: 2px; height: 16px; background: var(--muted); }
+#content .key { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 13px; }
+.key span { display: inline-flex; align-items: center; gap: 8px; }
