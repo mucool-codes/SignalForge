@@ -1,0 +1,18 @@
+# The live dashboard (Phase 5).
+host: 127.0.0.1             # only this computer can open it
+port: 8000
+start_day: "2005-11-21"     # a busy day in the test months: 10 incidents
+speed: 300                  # log seconds per real second
+speeds: [1, 60, 300, 1000]
+updates_per_second: 4
+
+reports:
+  minutes_into_incident: 5  # the agents look this long after an incident starts
+  use_gemini: true          # false: always write reports with our own rules
+  gemini_calls_per_day: 450 # the free tier allows 500 for this model; then the rules take over
+
+forecast:                   # the rule on the test months (docs/reports/phase-3.md)
+  incidents: 136
+  warned: 8
+  false_alarms_per_day: 0.44
+  period: "15 Nov 2005 to 3 Jan 2006"
