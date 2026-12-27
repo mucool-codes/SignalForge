@@ -18,6 +18,8 @@ echo It comes from https://astral.sh/uv and does not need administrator rights.
 echo.
 echo Press any key to install it, or close this window to cancel.
 pause >nul
+rem Started from PowerShell 7, its module list would break the older one used here.
+set "PSModulePath="
 powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://astral.sh/uv/install.ps1 | iex"
 where uv >nul 2>nul
 if errorlevel 1 goto failed
