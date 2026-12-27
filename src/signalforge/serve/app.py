@@ -56,7 +56,7 @@ def create_app(replay: Replay) -> FastAPI:
         path = replay.reports.gold / "health.json"
         if not path.exists():
             raise HTTPException(404, "run `signalforge monitor` first")
-        return FileResponse(path, media_type="application/json")
+        return {**json.loads(path.read_text()), "hdfs": replay.cfg.get("hdfs", [])}
 
     @app.get("/api/state")
     def state():
