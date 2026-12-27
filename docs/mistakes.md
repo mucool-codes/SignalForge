@@ -4,6 +4,10 @@ Every bug, bad assumption, leaked label or overfit model gets a row. Newest firs
 
 | Date | What went wrong | How we noticed | Root cause | Lesson / rule added |
 | --- | --- | --- | --- | --- |
+| 2026-12-27 | The first retraining test could not learn new messages | New messages jumped in November, yet retrained models had the same inputs as the old one | The list of known messages was fixed in September | Retraining must renew everything that was learned from data, not only the model |
+| 2026-12-27 | Phase 3 judged models on months whose message wording had changed, without knowing it | The weekly drift check: 115 new kinds of message in the first test week | We compared counts between months, never the messages themselves | Check for unseen messages before scoring new months |
+| 2026-12-27 | The one-command start failed in an empty folder | Ran the container without our data | A step needed a sample file that was already on our machine | Test a setup from nothing, not from your own folder |
+| 2026-12-27 | Planned to use Evidently for drift without trying it | It failed to start with our pandas version | Chose a tool from its description | Import a new package once before putting it in a plan |
 | 2026-12-26 | The LSTM and LoRA looked 2 incidents better than the rule | Retrained each with 10 seeds: only 1 of 10 beat the rule within the alarm budget | One training run each in Phase 3 | Report the range over seeds, together with false alarms, before comparing models |
 | 2026-12-26 | Some LSTM seeds went from 1 false alarm per day on validation to 8 on test | Scored 10 seeds on the test months | Its scores shift when the log changes; a limit set on old scores no longer fits | Check how often a model rings on new months, not only how well it ranks |
 | 2026-12-26 | A 20-chip watch list seemed to catch 60% of big incidents | Compared it with 20 random I/O chips, which did the same | These incidents hit many I/O chips at once | Pick the luck baseline that shares the easy part of the problem |

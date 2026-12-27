@@ -44,12 +44,19 @@ def create_app(replay: Replay) -> FastAPI:
     @app.get("/api/summary")
     def summary():
         return {
-            "first_day": replay.checkpoints.first,
+            "first_day": replay.checkpoints.first.date(),
             "last_day": replay.checkpoints.last.date(),
             "speeds": replay.cfg["speeds"],
             "racks": RACKS,
             "forecast": replay.cfg["forecast"],
         }
+
+    @app.get("/api/health")
+    def health():
+        path = replay.reports.gold / "health.json"
+        if not path.exists():
+            raise HTTPException(404, "run `signalforge monitor` first")
+        return FileResponse(path, media_type="application/json")
 
     @app.get("/api/state")
     def state():

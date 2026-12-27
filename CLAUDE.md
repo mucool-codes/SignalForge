@@ -50,8 +50,8 @@ section at the bottom of this file.
 
 Python 3.12 with uv · Polars, DuckDB, Parquet · Drain3 · scikit-learn, LightGBM,
 PyTorch · Optuna · SHAP · Hugging Face Transformers + PEFT (LoRA) · MLflow ·
-Evidently · LangGraph + LangChain Google GenAI (Gemini) · LangSmith or Langfuse ·
-Pydantic · FastAPI, Streamlit · Docker, GitHub Actions · ruff, pytest.
+LangGraph + LangChain Google GenAI (Gemini) · LangSmith or Langfuse ·
+Pydantic · FastAPI, plain HTML/CSS/JavaScript · Docker, GitHub Actions · ruff, pytest.
 
 Do not add a new dependency without saying why in the PR.
 
@@ -68,7 +68,8 @@ src/signalforge/
   models/              baselines, boosting, sequence, fine-tuning, evaluation
   correlation/         pattern mining, lag analysis, node spread
   agents/              LangGraph graph, state, one file per agent, tools
-  serve/               FastAPI app, replay stream, Streamlit dashboard
+  monitor/             drift per week, retraining compared
+  serve/               FastAPI app, live replay engine, dashboard page (web/)
 tests/                 mirrors src/
 ```
 
@@ -153,3 +154,9 @@ tests/                 mirrors src/
   new months, and always report catches together with false alarms (2026-12-26).
 - Compare a watch list with random picks of the same kind of chip (I/O chips), and score
   single-chip and system-wide incidents apart (2026-12-26).
+- Before trusting scores on new months, check the share and number of message templates never
+  seen in training; retraining must also renew the template list (2026-12-27).
+- The live engine must match the offline results; run `tests/test_phase5_live.py` after changing
+  the episode or warning rules (2026-12-27).
+- Test `signalforge prepare` from an empty data folder after changing any pipeline step
+  (2026-12-27).
