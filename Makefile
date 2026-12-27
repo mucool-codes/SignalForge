@@ -1,4 +1,4 @@
-.PHONY: setup serve ingest-sample phase-1 phase-2 phase-3 phase-3b phase-4 notebooks lint test mlflow
+.PHONY: setup serve monitor ingest-sample phase-1 phase-2 phase-3 phase-3b phase-4 notebooks lint test mlflow
 
 setup:          ## install everything into .venv
 	uv sync
@@ -31,8 +31,12 @@ phase-3b:       ## fixes for Phase 3: seeds, stricter limits, chip watch list (L
 phase-4:        ## test the agents on known cases (needs phase-3 and GOOGLE_API_KEY in .env)
 	uv run signalforge evaluate-agents --split test
 
-serve:          ## the live dashboard at http://localhost:8000 (needs phase-1 to phase-3 data)
+serve:          ## the live dashboard at http://localhost:8000 (builds missing data first)
+	uv run signalforge prepare
 	uv run signalforge serve
+
+monitor:        ## Phase 5: weekly drift, and monthly retraining compared
+	uv run signalforge monitor
 
 notebooks:      ## re-run the exploration notebooks and refresh the report charts
 	cd notebooks && uv run jupyter nbconvert --to notebook --execute --inplace *.ipynb

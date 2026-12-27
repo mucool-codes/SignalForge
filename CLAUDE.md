@@ -50,8 +50,8 @@ section at the bottom of this file.
 
 Python 3.12 with uv · Polars, DuckDB, Parquet · Drain3 · scikit-learn, LightGBM,
 PyTorch · Optuna · SHAP · Hugging Face Transformers + PEFT (LoRA) · MLflow ·
-Evidently · LangGraph + LangChain Google GenAI (Gemini) · LangSmith or Langfuse ·
-Pydantic · FastAPI, plain HTML/CSS/JavaScript for the dashboard · Docker, GitHub Actions · ruff, pytest.
+LangGraph + LangChain Google GenAI (Gemini) · LangSmith or Langfuse ·
+Pydantic · FastAPI, plain HTML/CSS/JavaScript · Docker, GitHub Actions · ruff, pytest.
 
 Do not add a new dependency without saying why in the PR.
 
@@ -68,7 +68,8 @@ src/signalforge/
   models/              baselines, boosting, sequence, fine-tuning, evaluation
   correlation/         pattern mining, lag analysis, node spread
   agents/              LangGraph graph, state, one file per agent, tools
-  serve/               FastAPI app, replay stream, dashboard page (web/)
+  monitor/             drift per week, retraining compared
+  serve/               FastAPI app, live replay engine, dashboard page (web/)
 tests/                 mirrors src/
 ```
 
@@ -155,6 +156,12 @@ tests/                 mirrors src/
   single-chip and system-wide incidents apart (2026-12-26).
 - In DuckDB, group times with `floor(x / n)`, never `x // n` on a double: it does not round. Check
   per-group counts against a second method, not only the total (2026-12-27).
+- Before trusting scores on new months, check the share and number of message templates never
+  seen in training; retraining must also renew the template list (2026-12-27).
+- The live engine must match the offline results; run `tests/test_phase5_live.py` after changing
+  the episode or warning rules (2026-12-27).
+- Test `signalforge prepare` from an empty data folder after changing any pipeline step
+  (2026-12-27).
 - Weigh numbers in code and let the LLM explain; change one thing at a time when fixing prompts
   (2026-12-27).
 - LLM answers vary between runs: repeat hard cases without the cache before trusting a small

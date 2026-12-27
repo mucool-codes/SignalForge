@@ -1,0 +1,11 @@
+# Start everything:  docker compose up      then open http://localhost:8000
+services:
+  signalforge:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"   # only this computer can open it
+    volumes:
+      - ./data:/app/data        # downloads and results stay on your disk
+    env_file:
+      - path: .env              # GOOGLE_API_KEY; without it, our own rules write the reports
+        required: false
