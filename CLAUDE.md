@@ -153,3 +153,7 @@ tests/                 mirrors src/
   new months, and always report catches together with false alarms (2026-12-26).
 - Compare a watch list with random picks of the same kind of chip (I/O chips), and score
   single-chip and system-wide incidents apart (2026-12-26).
+- Weigh numbers in code and let the LLM explain; change one thing at a time when fixing prompts
+  (2026-12-27).
+- LLM answers vary between runs: repeat hard cases without the cache before trusting a small
+  difference, and check the daily call limit first (500 a day on Gemini's free tier) (2026-12-27).
