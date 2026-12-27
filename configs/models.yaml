@@ -66,3 +66,8 @@ chips:                      # Phase 3b: daily watch list of chips likely to fail
   negatives: 300            # healthy chips per day, with and without past alerts
   target: all               # learn from all incidents, each with equal weight
   blocks: [["2005-08-01", "2005-09-01"], ["2005-09-01", "2005-10-01"], ["2005-10-01", "2005-11-15"]]
+
+monitor:                    # Phase 5: drift per week, and retraining every month
+  months: ["2005-10-01", "2005-11-01", "2005-12-01"]
+  recent_days: 60           # the "recent data only" version trains on this many days
+  seeds: 5                  # LightGBM teams, each of predict.team_size models

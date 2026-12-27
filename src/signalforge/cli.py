@@ -520,6 +520,118 @@ def investigate(at: str, use_llm: bool) -> None:
         print(f"\nWaiting for you: signalforge approve --run {run_id} --decision yes|no")
 
 
+def monitor() -> None:
+    """Phase 5: weekly drift, and one model left alone against models retrained monthly."""
+    import pickle
+    from datetime import datetime
+
+    import numpy as np
+
+    from signalforge.config import ROOT
+    from signalforge.features import bgl_windows as bw
+    from signalforge.models import bgl_predict as bp
+    from signalforge.monitor import drift, report, retrain
+
+    settings, cfg = load_settings(), _models_cfg()
+    b, p, c, seed = cfg["bgl"], cfg["predict"], cfg["monitor"], cfg["seed"]
+    lines, gold = settings.silver_dir() / "bgl_full.parquet", ROOT / settings.data_dir / "gold"
+    episodes = pl.read_parquet(gold / "bgl_episodes.parquet")
+    train_end = datetime.fromisoformat(b["train_end"])
+    val_end = datetime.fromisoformat(b["validation_end"])
+
+    # The same quiet steps every month, with the messages known by then as inputs.
+    tables = {}
+    for month in c["months"]:
+        w = bw.build_windows(
+            lines, bw.pick_vocabulary(lines, month), b["lookback_minutes"], b["episode_gap_minutes"]
+        )
+        first = w["t"].min() + pl.duration(days=1)
+        tables[datetime.fromisoformat(month)] = w.filter(pl.col("quiet"), pl.col("t") >= first)
+    steps = tables[train_end]
+    first, end = steps["t"].min().replace(hour=0, minute=0), steps["t"].max()
+    later = drift.weeks(train_end, val_end) + drift.weeks(val_end, end)
+    changes = drift.weekly_drift(steps, train_end, later)
+    numbers, limit = drift.verdicts(changes)
+    messages = drift.unseen_messages(lines, drift.weeks(first, train_end), later)
+
+    bundle = pickle.loads((gold / "bgl_lightgbm.pkl").read_bytes())
+    best = {k: v for k, v in bundle["params"].items() if k != "lookback"}
+    best["n_estimators"] = bundle["model"].estimators_[0].n_estimators
+    models = {("logistic_regression", seed): lambda: bp.logistic(seed)}
+    for i in range(c["seeds"]):
+        s = seed + 100 * i
+        models["lightgbm_team", s] = lambda s=s: bp.lgbm_team(best, s, p["team_size"])
+    results, extra = retrain.compare(
+        tables,
+        bw.feature_names,
+        episodes,
+        models,
+        end,
+        cfg["alarm_margin"]["chosen_target"],
+        c["recent_days"],
+        b["min_lead_minutes"],
+        p["horizon_minutes"],
+    )
+    scorer, whole = extra["scorer"], extra["steps"]
+    kept = pl.read_parquet(gold / "bgl_precursors.parquet").filter("kept")["template_id"]
+    fired = whole.select(pl.max_horizontal(f"tpl_{t}" for t in kept) > 0).to_series()
+    rule = scorer.at(fired.to_numpy().astype(float), 1.0)
+    rng = np.random.default_rng(seed)
+    counts = {
+        rule["alarms"],
+        *(round(v) for v in results.group_by("model", "plan").agg(pl.median("alarms"))["alarms"]),
+    }
+    luck = {n: float(np.mean([scorer.random_caught(n, rng) for _ in range(50)])) for n in counts}
+
+    data = report.health(numbers, messages, limit, results, rule, luck)
+    report.save(data, gold / "health.json")
+    report.charts(data, ROOT / "docs" / "reports" / "phase-5")
+    results.drop("limits").write_parquet(gold / "bgl_retraining.parquet")
+    for row in data["retraining"]["plans"]:
+        with start_run("phase-5-retraining", f"{row['model']}, {row['plan']}"):
+            mlflow.log_params({**c, "model": row["model"], "plan": row["plan"]})
+            mlflow.log_metrics({k: v for k, v in row.items() if k not in ("model", "plan")})
+    with pl.Config(tbl_rows=40, tbl_cols=20, tbl_width_chars=200):
+        print(pl.DataFrame(data["weeks"]))
+        print(pl.DataFrame(data["retraining"]["plans"]))
+        print("rule", data["retraining"]["rule"])
+
+
+def prepare() -> None:
+    """Phase 5: build whatever the dashboard still needs, in order. Skips what exists."""
+    from signalforge.config import ROOT
+
+    settings = load_settings()
+    bronze, silver = settings.bronze_dir(), settings.silver_dir()
+    gold = ROOT / settings.data_dir / "gold"
+    steps = [
+        # The message templates are checked against loghub's hand-labelled sample.
+        (bronze / "bgl_sample.parquet", "Downloading the labelled sample",
+         ["ingest", "--dataset", "bgl", "--size", "sample"]),
+        (bronze / "bgl_full.parquet", "Downloading and reading the BGL log",
+         ["ingest", "--dataset", "bgl", "--size", "full"]),
+        (silver / "bgl_full_templates.parquet", "Finding message templates",
+         ["templates", "--dataset", "bgl", "--size", "full"]),
+        (gold / "bgl_precursors.parquet", "Finding incidents and early warnings",
+         ["correlate-bgl"]),
+        (gold / "bgl_lightgbm.pkl", "Training the forecast models", ["predict-bgl"]),
+        (gold / "health.json", "Checking for drift, and comparing retrained models",
+         ["monitor"]),
+    ]  # fmt: skip
+    for i, (made, what, command) in enumerate(steps, 1):
+        # The mark stays behind if a step is stopped halfway, so it runs again next time.
+        mark = made.with_name(made.name + ".unfinished")
+        if made.exists() and not mark.exists():
+            continue
+        print(f"[{i}/{len(steps)}] {what}...", flush=True)
+        made.parent.mkdir(parents=True, exist_ok=True)
+        mark.touch()
+        if main(command):
+            raise SystemExit(f"This step failed: signalforge {' '.join(command)}")
+        mark.unlink()
+    print("The data is ready.", flush=True)
+
+
 def make_replay(use_gemini: bool | None = None):
     import yaml
 
@@ -609,11 +721,19 @@ def main(argv: list[str] | None = None) -> int:
     eva.add_argument("--split", choices=["validation", "test"], default="validation")
     eva.add_argument("--round", type=int, default=1, help="each round uses new cases")
     eva.add_argument("--fixes", help="comma list that replaces `fixes` in configs/agents.yaml")
+    sub.add_parser("prepare", help="Phase 5: build the data the dashboard needs, if missing")
+    sub.add_parser("monitor", help="Phase 5: weekly drift, and monthly retraining compared")
     srv = sub.add_parser("serve", help="Phase 5: the live dashboard at http://localhost:8000")
     srv.add_argument("--host", help="default 127.0.0.1: only this computer")
     srv.add_argument("--port", type=int)
     srv.add_argument("--no-llm", action="store_true", help="write reports without Gemini")
     args = p.parse_args(argv)
+    if args.cmd == "prepare":
+        prepare()
+        return 0
+    if args.cmd == "monitor":
+        monitor()
+        return 0
     if args.cmd == "serve":
         serve(args.host, args.port, args.no_llm)
         return 0

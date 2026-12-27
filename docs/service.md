@@ -45,7 +45,10 @@ Every payload carries `"run"`: ignore anything whose run is not the latest snaps
 At high speed the agents cannot keep up with the clock, so a report may arrive after the
 incident has ended. The replay does not pause for it.
 
-A second page, Model health, gets `GET /api/health` later, once the drift numbers exist.
+## Model health
+
+`GET /api/health`: `weeks` (drift), `kinds_limit`, `score_limit`, `retraining` and `hdfs`. Made by
+`signalforge monitor`, 404 before that. The numbers are explained in `docs/reports/phase-5.md`.
 
 ## Where alerts come from
 

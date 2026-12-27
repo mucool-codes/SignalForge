@@ -197,3 +197,10 @@ def test_call_budget(tmp_path):
     b.spend(4)
     b.spend(3)
     assert b.left() == 3
+
+
+def test_health(replay):
+    client = TestClient(create_app(replay), base_url="http://localhost")
+    assert client.get("/api/health").status_code == 404
+    (replay.reports.gold / "health.json").write_text('{"weeks": []}')
+    assert client.get("/api/health").json() == {"weeks": [], "hdfs": []}
