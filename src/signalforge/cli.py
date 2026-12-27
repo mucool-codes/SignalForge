@@ -649,16 +649,57 @@ def make_replay(use_gemini: bool | None = None):
     return Replay(saved, cfg, lambda cb: Reports(data, data / "gold", cfg["reports"], cb))
 
 
-def serve(host: str | None, port: int | None, no_llm: bool) -> None:
-    """Phase 5: the live dashboard, on this computer only."""
-    import uvicorn
+def _in_use(port: int) -> bool:
+    import socket
 
+    try:
+        socket.create_connection(("localhost", port), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def _is_signalforge(port: int) -> bool:
+    import json
+    from urllib.request import urlopen
+
+    try:
+        with urlopen(f"http://localhost:{port}/api/summary", timeout=2) as r:
+            return "racks" in json.load(r)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def serve(host: str | None, port: int | None, no_llm: bool, open_page: bool) -> None:
+    """Phase 5: the live dashboard, on this computer only."""
+    import threading
+    import webbrowser
+
+    import uvicorn
+    import yaml
+
+    from signalforge.config import ROOT
     from signalforge.serve.app import create_app
 
+    cfg = yaml.safe_load((ROOT / "configs" / "serve.yaml").read_text())
+    host, wanted = host or cfg["host"], port or cfg["port"]
+    if _in_use(wanted) and _is_signalforge(wanted):
+        print(f"SignalForge is already running at http://localhost:{wanted}")
+        if open_page:
+            webbrowser.open(f"http://localhost:{wanted}")
+        return
+    # Another program may own the usual port. Move on, unless this port was asked for.
+    free = [p for p in range(wanted, wanted + (1 if port else 20)) if not _in_use(p)]
+    if not free:
+        raise SystemExit(f"Port {wanted} is used by another program. Choose one with --port.")
+    port = free[0]
+    page = f"http://localhost:{port}"
+
     replay = make_replay(use_gemini=False if no_llm else None)
-    host, port = host or replay.cfg["host"], port or replay.cfg["port"]
     replay.start()
-    print(f"Open http://localhost:{port} in your browser. Press Ctrl+C here to stop.")
+    print(f"Open {page} in your browser. Press Ctrl+C here to stop.", flush=True)
+    if open_page:  # a moment later, when the service is listening
+        threading.Timer(1.5, webbrowser.open, [page]).start()
     # Open pages keep a connection alive, so do not wait long for them when stopping.
     uvicorn.run(
         create_app(replay), host=host, port=port, log_level="warning", timeout_graceful_shutdown=2
@@ -727,6 +768,7 @@ def main(argv: list[str] | None = None) -> int:
     srv.add_argument("--host", help="default 127.0.0.1: only this computer")
     srv.add_argument("--port", type=int)
     srv.add_argument("--no-llm", action="store_true", help="write reports without Gemini")
+    srv.add_argument("--open", action="store_true", help="open the page in your browser")
     args = p.parse_args(argv)
     if args.cmd == "prepare":
         prepare()
@@ -735,7 +777,7 @@ def main(argv: list[str] | None = None) -> int:
         monitor()
         return 0
     if args.cmd == "serve":
-        serve(args.host, args.port, args.no_llm)
+        serve(args.host, args.port, args.no_llm, args.open)
         return 0
     if args.cmd == "investigate":
         investigate(args.at, not args.no_llm)

@@ -1,0 +1,45 @@
+name: Windows start
+
+# start.bat from nothing: installs uv, prepares the full data and serves the page.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: [start.bat, .github/workflows/windows.yml]
+
+jobs:
+  start:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Double-click start.bat
+        shell: pwsh
+        run: |
+          # Another program on port 8000: SignalForge must move to 8001.
+          Start-Process python -ArgumentList '-m http.server 8000'
+          Start-Sleep 3
+          Start-Process cmd -ArgumentList '/c start.bat --no-llm < nul > start.log 2>&1'
+          foreach ($i in 1..300) {
+            Start-Sleep 10
+            if (Select-String -Path start.log -Pattern 'Open http|Something went wrong' -Quiet) { break }
+          }
+          Get-Content start.log -Encoding utf8 -Tail 60
+          Start-Sleep 5
+          $day = '{"at":"2005-11-21T23:59:59"}'
+          Invoke-RestMethod http://localhost:8001/api/replay -Method Post -ContentType application/json -Body $day
+          Start-Sleep 30
+          $s = Invoke-RestMethod http://localhost:8001/api/state
+          $lines = ($s.bins | Measure-Object lines -Sum).Sum
+          $ready = @($s.reports | Where-Object status -eq ready).Count
+          "$lines lines, $($s.incidents.Count) incidents, $ready reports"
+          if ($lines -ne 25937 -or $s.incidents.Count -ne 10 -or $ready -ne 10) { exit 1 }
+          foreach ($n in $s.reports[0..1].incident) {
+            $d = @{incident=$n; approve=$true} | ConvertTo-Json
+            Invoke-RestMethod http://localhost:8001/api/decision -Method Post -ContentType application/json -Body $d
+          }
+          (Invoke-WebRequest http://localhost:8001/).StatusCode
+      - name: Tests
+        shell: pwsh
+        run: |
+          $env:Path = "$env:USERPROFILE\.local\bin;$env:Path"
+          uv run pytest -q
