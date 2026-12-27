@@ -27,4 +27,4 @@ uv run signalforge investigate --at "2005-10-13 10:10"
 uv run signalforge approve --run <id> --decision yes
 ```
 
-Results so far: [Phase 0 report](docs/reports/phase-0.md), [Phase 1 report](docs/reports/phase-1.md), [Phase 2 report](docs/reports/phase-2.md), [Phase 3 report](docs/reports/phase-3.md), [Phase 3b report](docs/reports/phase-3b.md), [Phase 4 report](docs/reports/phase-4.md).
+Results so far: [Phase 0 report](docs/reports/phase-0.md), [Phase 1 report](docs/reports/phase-1.md), [Phase 2 report](docs/reports/phase-2.md), [Phase 3 report](docs/reports/phase-3.md), [Phase 3b report](docs/reports/phase-3b.md), [Phase 4 report](docs/reports/phase-4.md), [Phase 4b report](docs/reports/phase-4b.md).
