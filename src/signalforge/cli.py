@@ -649,9 +649,29 @@ def make_replay(use_gemini: bool | None = None):
     return Replay(saved, cfg, lambda cb: Reports(data, data / "gold", cfg["reports"], cb))
 
 
+def _in_use(port: int) -> bool:
+    import socket
+
+    try:
+        socket.create_connection(("localhost", port), timeout=1).close()
+        return True
+    except OSError:
+        return False
+
+
+def _is_signalforge(port: int) -> bool:
+    import json
+    from urllib.request import urlopen
+
+    try:
+        with urlopen(f"http://localhost:{port}/api/summary", timeout=2) as r:
+            return "racks" in json.load(r)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
 def serve(host: str | None, port: int | None, no_llm: bool, open_page: bool) -> None:
     """Phase 5: the live dashboard, on this computer only."""
-    import socket
     import threading
     import webbrowser
 
@@ -662,13 +682,18 @@ def serve(host: str | None, port: int | None, no_llm: bool, open_page: bool) -> 
     from signalforge.serve.app import create_app
 
     cfg = yaml.safe_load((ROOT / "configs" / "serve.yaml").read_text())
-    host, port = host or cfg["host"], port or cfg["port"]
+    host, wanted = host or cfg["host"], port or cfg["port"]
+    if _in_use(wanted) and _is_signalforge(wanted):
+        print(f"SignalForge is already running at http://localhost:{wanted}")
+        if open_page:
+            webbrowser.open(f"http://localhost:{wanted}")
+        return
+    # Another program may own the usual port. Move on, unless this port was asked for.
+    free = [p for p in range(wanted, wanted + (1 if port else 20)) if not _in_use(p)]
+    if not free:
+        raise SystemExit(f"Port {wanted} is used by another program. Choose one with --port.")
+    port = free[0]
     page = f"http://localhost:{port}"
-    with socket.socket() as s:
-        s.settimeout(1)
-        if s.connect_ex(("127.0.0.1", port)) == 0:
-            print(f"Port {port} is already in use. SignalForge may be running: try {page}")
-            raise SystemExit(1)
 
     replay = make_replay(use_gemini=False if no_llm else None)
     replay.start()
