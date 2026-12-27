@@ -50,14 +50,21 @@ class AlarmScorer:
 
     def threshold(self, scores: np.ndarray, budget: float, candidates: int = 150) -> float:
         """The cut-off that catches most episodes within `budget` false alarms per day."""
+        return self.thresholds(scores, [budget], candidates)[0]
+
+    def thresholds(self, scores: np.ndarray, budgets: list[float], candidates: int = 150):
+        """`threshold` for several budgets at once: each cut-off is only scored once."""
         order = np.sort(scores)[::-1]
         top = np.unique(np.geomspace(1, len(order), candidates).astype(int)) - 1
-        best, best_key = np.inf, (0, 0.0)
-        for thr in np.unique(order[top])[::-1]:
-            r = self.at_fast(scores, thr)
-            if r[1] <= budget and (r[0], -r[1]) > best_key:
-                best, best_key = float(thr), (r[0], -r[1])
-        return best
+        tried = [(float(thr), *self.at_fast(scores, thr)) for thr in np.unique(order[top])[::-1]]
+        out = []
+        for budget in budgets:
+            best, best_key = np.inf, (0, 0.0)
+            for thr, caught, false in tried:
+                if false <= budget and (caught, -false) > best_key:
+                    best, best_key = thr, (caught, -false)
+            out.append(best)
+        return out
 
     def at_fast(self, scores: np.ndarray, threshold: float) -> tuple[int, float]:
         a = self.alarms(scores, threshold)

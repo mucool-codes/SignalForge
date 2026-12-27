@@ -143,8 +143,10 @@ def lgbm_team(params: dict, seed: int, size: int) -> VotingClassifier:
     return VotingClassifier(members, voting="soft")
 
 
-def save_scores(gold: Path, name: str, task: Task, scores: dict[str, np.ndarray]) -> None:
-    out = gold / "bgl_scores"
+def save_scores(
+    gold: Path, name: str, task: Task, scores: dict[str, np.ndarray], folder: str = "bgl_scores"
+) -> None:
+    out = gold / folder
     out.mkdir(parents=True, exist_ok=True)
     pl.concat(
         [
