@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SignalForge</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/web/style.css">
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand"><strong>SignalForge</strong> <span class="muted">Replaying Blue Gene/L logs from 2005</span></div>
+    <div class="controls">
+      <label>Day <input type="date" id="day"></label>
+      <output id="clock" class="mono"></output>
+      <button id="play" class="primary">Play</button>
+      <label>Speed
+        <select id="speed"></select>
+      </label>
+    </div>
+  </header>
+
+  <p id="problem" role="alert" hidden></p>
+
+  <div class="headline">
+    <h1 id="headline">Loading the log…</h1>
+    <div class="totals"><button id="waiting" class="second" hidden></button> <span id="totals" class="muted"></span></div>
+  </div>
+
+  <section class="timeline" aria-label="Timeline of the day">
+    <div class="lanes">
+      <span class="lane">Incidents</span>
+      <div id="pins"></div>
+
+      <span class="lane">Early warnings</span>
+      <div id="warnings" class="muted"></div>
+
+      <span class="lane end">All log lines<br>per 10 min</span>
+      <div class="bars">
+        <svg id="lines" viewBox="0 0 144 60" preserveAspectRatio="none" role="img" aria-label="Log lines per 10 minutes, log scale"></svg>
+        <span class="scale">top = 100,000 (log scale)</span>
+      </div>
+
+      <span class="lane end">Alert lines<br>per 10 min</span>
+      <div class="bars">
+        <svg id="alerts" viewBox="0 0 144 60" preserveAspectRatio="none" role="img" aria-label="Alert lines per 10 minutes, same log scale"></svg>
+      </div>
+
+      <div id="rows" class="lane"></div>
+      <div id="heat">
+        <svg id="cells" viewBox="0 0 144 64" preserveAspectRatio="none" shape-rendering="crispEdges" role="img" aria-label="Log lines of each rack through the day. Brighter means more lines, orange means alert lines."></svg>
+        <div id="future"><span>Not replayed yet</span></div>
+        <div id="tip" hidden></div>
+      </div>
+
+      <span></span>
+      <div>
+        <input type="range" id="time" min="0" max="1439" step="1" value="0" aria-label="Replay time">
+        <div id="hours" class="mono"></div>
+      </div>
+    </div>
+  </section>
+
+  <div class="panels">
+    <section class="floor-panel">
+      <h2>Machine floor</h2>
+      <p class="muted">64 racks, log lines in the last hour</p>
+      <div id="floor"></div>
+      <div id="legend" class="muted"></div>
+      <p id="rack-note"></p>
+    </section>
+    <section class="incident-panel" id="incident"></section>
+    <div class="side">
+      <section>
+        <h2>Chips that keep failing</h2>
+        <p class="muted">Incidents that stayed on one chip, since June 2005</p>
+        <div id="chips"></div>
+      </section>
+      <section>
+        <h2>How often we see it coming</h2>
+        <p class="muted">Each square is one incident in the test months</p>
+        <svg id="forecast" role="img"></svg>
+        <p id="forecast-note"></p>
+      </section>
+    </div>
+  </div>
+</main>
+<script type="module" src="/web/app.js"></script>
+</body>
+</html>

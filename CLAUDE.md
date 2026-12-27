@@ -51,7 +51,7 @@ section at the bottom of this file.
 Python 3.12 with uv · Polars, DuckDB, Parquet · Drain3 · scikit-learn, LightGBM,
 PyTorch · Optuna · SHAP · Hugging Face Transformers + PEFT (LoRA) · MLflow ·
 Evidently · LangGraph + LangChain Google GenAI (Gemini) · LangSmith or Langfuse ·
-Pydantic · FastAPI, Streamlit · Docker, GitHub Actions · ruff, pytest.
+Pydantic · FastAPI, plain HTML/CSS/JavaScript for the dashboard · Docker, GitHub Actions · ruff, pytest.
 
 Do not add a new dependency without saying why in the PR.
 
@@ -68,7 +68,7 @@ src/signalforge/
   models/              baselines, boosting, sequence, fine-tuning, evaluation
   correlation/         pattern mining, lag analysis, node spread
   agents/              LangGraph graph, state, one file per agent, tools
-  serve/               FastAPI app, replay stream, Streamlit dashboard
+  serve/               FastAPI app, replay stream, dashboard page (web/)
 tests/                 mirrors src/
 ```
 
@@ -153,3 +153,5 @@ tests/                 mirrors src/
   new months, and always report catches together with false alarms (2026-12-26).
 - Compare a watch list with random picks of the same kind of chip (I/O chips), and score
   single-chip and system-wide incidents apart (2026-12-26).
+- In DuckDB, group times with `floor(x / n)`, never `x // n` on a double: it does not round. Check
+  per-group counts against a second method, not only the total (2026-12-27).
