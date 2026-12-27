@@ -154,6 +154,8 @@ tests/                 mirrors src/
   new months, and always report catches together with false alarms (2026-12-26).
 - Compare a watch list with random picks of the same kind of chip (I/O chips), and score
   single-chip and system-wide incidents apart (2026-12-26).
+- In DuckDB, group times with `floor(x / n)`, never `x // n` on a double: it does not round. Check
+  per-group counts against a second method, not only the total (2026-12-27).
 - Before trusting scores on new months, check the share and number of message templates never
   seen in training; retraining must also renew the template list (2026-12-27).
 - The live engine must match the offline results; run `tests/test_phase5_live.py` after changing
