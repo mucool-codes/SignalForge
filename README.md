@@ -7,7 +7,7 @@ The full plan lives in [docs/plan.md](docs/plan.md).
 
 **On Windows:** download this repo (green **Code** button, **Download ZIP**), unzip it and double-click
 `start.bat`. It installs what is missing, prepares the data and opens the dashboard. The first
-start takes 10 to 20 minutes and about 3 GB of disk space.
+start takes about 7 to 20 minutes and about 3 GB of disk space.
 
 **With Docker, on any system:**
 

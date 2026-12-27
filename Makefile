@@ -36,7 +36,7 @@ serve:          ## the live dashboard at http://localhost:8000 (builds missing d
 	uv run signalforge serve
 
 monitor:        ## Phase 5: weekly drift, and monthly retraining compared
-	uv run signalforge monitor
+	uv run signalforge monitor --charts
 
 notebooks:      ## re-run the exploration notebooks and refresh the report charts
 	cd notebooks && uv run jupyter nbconvert --to notebook --execute --inplace *.ipynb

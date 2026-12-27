@@ -14,6 +14,7 @@ class Replay:
         self.checkpoints, self.cfg = checkpoints, cfg
         self.lock = threading.RLock()
         self.listeners: set[queue.Queue] = set()
+        self.closed = False
         self.run, self.playing, self.speed = 0, False, cfg["speed"]
         self.wait = timedelta(minutes=cfg["reports"]["minutes_into_incident"])
         self.reports = make_reports(self._report_changed)
@@ -107,6 +108,10 @@ class Replay:
     def leave(self, q: queue.Queue) -> None:
         with self.lock:
             self.listeners.discard(q)
+
+    def close(self) -> None:
+        """Tell every open page's stream to finish. Takes no lock: it runs in a signal handler."""
+        self.closed = True
 
     def _send(self, name: str, data: dict) -> None:
         for q in list(self.listeners):
