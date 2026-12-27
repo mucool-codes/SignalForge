@@ -155,3 +155,7 @@ tests/                 mirrors src/
   single-chip and system-wide incidents apart (2026-12-26).
 - In DuckDB, group times with `floor(x / n)`, never `x // n` on a double: it does not round. Check
   per-group counts against a second method, not only the total (2026-12-27).
+- Weigh numbers in code and let the LLM explain; change one thing at a time when fixing prompts
+  (2026-12-27).
+- LLM answers vary between runs: repeat hard cases without the cache before trusting a small
+  difference, and check the daily call limit first (500 a day on Gemini's free tier) (2026-12-27).

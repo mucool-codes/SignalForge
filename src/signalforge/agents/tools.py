@@ -41,6 +41,7 @@ def build_history(silver: Path, gold: Path, minutes: int) -> Path:
 class Toolbox:
     def __init__(self, as_of: datetime, silver: Path, gold: Path, cfg: dict):
         self.as_of, self.gold, self.cfg = as_of, gold, cfg
+        self.lines_path = silver / "bgl_full.parquet"
         self.start = as_of - timedelta(minutes=cfg["window_minutes"])
         self.recent = as_of - timedelta(minutes=cfg["recent_minutes"])
         self.evidence: list[Evidence] = []
@@ -124,6 +125,49 @@ class Toolbox:
         )
         return self.add("unusual_messages", text or "No log lines in this hour.")
 
+    def error_history(self) -> dict[int, tuple[int, int]]:
+        """For each recent error template: how many separate times it appeared before, and how
+        many of those were within 10 minutes of the start of an incident. Past only."""
+        ids = [
+            r[0]
+            for r in self.rows(
+                f"""select template_id from log where t >= '{self.start}' and level in {BAD}
+                    group by 1 order by max(t) desc limit 12"""
+            )
+        ]
+        if not ids:
+            return {}
+        rows = self.rows(
+            f"""with l as (
+                  select template_id, timestamp as t from read_parquet('{self.lines_path}')
+                  where timestamp < '{self.start}'
+                    and template_id in ({",".join(map(str, ids))})),
+                g as (select *, coalesce(t - lag(t) over (partition by template_id order by t)
+                               > interval 60 minute, true) as fresh from l),
+                bursts as (select template_id, t from g where fresh)
+                select b.template_id, count(*), count(*) filter (exists (
+                    select 1 from history h where h.start between b.t - interval 10 minute
+                                                         and b.t + interval 10 minute))
+                from bursts b group by 1"""
+        )
+        seen = {r[0]: r[1:] for r in rows}
+        return {t: seen.get(t, (0, 0)) for t in ids}
+
+    def track_record(self) -> str:
+        """The error history as evidence for the LLM."""
+        text = "\n".join(
+            f"template {t}: appeared {n} separate times before, {hits} of them as an incident began"
+            if n
+            else f"template {t}: never seen before"
+            for t, (n, hits) in self.error_history().items()
+        )
+        return self.add("track_record", text or "No error messages in this hour.")
+
+    def track_share(self) -> float:
+        """The highest share among the recent errors. The +1 keeps an error seen once or twice
+        from counting as proof."""
+        return max((hits / (n + 1) for n, hits in self.error_history().values()), default=0.0)
+
     # --- Correlation
     def locations(self, template_ids: list[int] | None = None) -> str:
         """Racks and nodes writing the given templates (default: errors rare in the past week)."""
@@ -190,7 +234,7 @@ class Toolbox:
                     "type": type_of(self.cfg).get(label, "none"),
                     "node": node,
                     "nodes": nodes,
-                    "similarity": sim,
+                    "similarity": float(sim),
                     "shared": sorted(shared, key=weight, reverse=True)[:3],
                 }
             )

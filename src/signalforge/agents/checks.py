@@ -58,7 +58,6 @@ def remove_unproven(report: Report, evidence: list[Evidence]) -> tuple[Report, i
         update={
             "claims": good,
             "racks": [r for r in report.racks if r in everything],
-            "confidence": "low",
         }
     )
     if report.verdict == "no_incident" or report.incident_type == "none":
