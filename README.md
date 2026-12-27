@@ -5,13 +5,19 @@ The full plan lives in [docs/plan.md](docs/plan.md).
 
 ## See it live
 
+**On Windows:** download this repo (green **Code** button, **Download ZIP**), unzip it and double-click
+`start.bat`. It installs what is missing, prepares the data and opens the dashboard. The first
+start takes 10 to 20 minutes and about 3 GB of disk space.
+
+**With Docker, on any system:**
+
 Needs [Docker](https://docs.docker.com/get-started/get-docker/). The first start downloads and prepares the data (about 10 minutes, 1 GB).
 
 ```
 docker compose up     # then open http://localhost:8000
 ```
 
-Without Docker: `make setup`, then `make serve`. To let Gemini write the reports, put a key in
+**On Mac or Linux without Docker:** `make setup`, then `make serve`. To let Gemini write the reports, put a key in
 `.env` (see `.env.example`); otherwise our own rules write them.
 
 ## Step by step
