@@ -260,7 +260,7 @@ function decision(x, r) {
 
 function drawChips() {
   if (!changed("chips", [store.chips, store.dayStart])) return;
-  const from = Date.parse(ui.summary.first_day), to = Date.parse(store.dayStart.slice(0, 10));
+  const from = Date.parse(ui.summary.first_day.slice(0, 10)), to = Date.parse(store.dayStart.slice(0, 10));
   const worst = [...store.chips].sort((a, b) => b.dates.length - a.dates.length).slice(0, 5);
   $("chips").replaceChildren(...(worst.length ? worst.map((c) => {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -357,8 +357,8 @@ function connectControls() {
 
 function layout() {
   $("speed").append(...ui.summary.speeds.map((s) => el("option", { value: s, textContent: s === 1 ? "real time" : `${num(s)}x` })));
-  $("day").min = ui.summary.first_day;
-  $("day").max = ui.summary.last_day;
+  $("day").min = ui.summary.first_day.slice(0, 10);
+  $("day").max = ui.summary.last_day.slice(0, 10);
   $("rows").append(...[...Array(8).keys()].map((r) => el("span", { textContent: `R${r}0 to R${r}7` })));
   $("hours").append(...[0, 4, 8, 12, 16, 20, 24].map((h) => {
     const label = el("span", { textContent: hhmm(h * 60) });
