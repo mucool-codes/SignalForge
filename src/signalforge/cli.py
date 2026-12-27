@@ -520,7 +520,7 @@ def investigate(at: str, use_llm: bool) -> None:
         print(f"\nWaiting for you: signalforge approve --run {run_id} --decision yes|no")
 
 
-def monitor() -> None:
+def monitor(charts: bool) -> None:
     """Phase 5: weekly drift, and one model left alone against models retrained monthly."""
     import pickle
     from datetime import datetime
@@ -585,7 +585,8 @@ def monitor() -> None:
 
     data = report.health(numbers, messages, limit, results, rule, luck)
     report.save(data, gold / "health.json")
-    report.charts(data, ROOT / "docs" / "reports" / "phase-5")
+    if charts:
+        report.charts(data, ROOT / "docs" / "reports" / "phase-5")
     results.drop("limits").write_parquet(gold / "bgl_retraining.parquet")
     for row in data["retraining"]["plans"]:
         with start_run("phase-5-retraining", f"{row['model']}, {row['plan']}"):
@@ -700,10 +701,26 @@ def serve(host: str | None, port: int | None, no_llm: bool, open_page: bool) -> 
     print(f"Open {page} in your browser. Press Ctrl+C here to stop.", flush=True)
     if open_page:  # a moment later, when the service is listening
         threading.Timer(1.5, webbrowser.open, [page]).start()
-    # Open pages keep a connection alive, so do not wait long for them when stopping.
-    uvicorn.run(
-        create_app(replay), host=host, port=port, log_level="warning", timeout_graceful_shutdown=2
+    server = uvicorn.Server(
+        uvicorn.Config(
+            create_app(replay),
+            host=host,
+            port=port,
+            log_level="warning",
+            timeout_graceful_shutdown=2,
+        )
     )
+    stop = server.handle_exit
+
+    def end_streams_then_stop(sig, frame):
+        replay.close()  # open pages hold a connection that would otherwise never finish
+        stop(sig, frame)
+
+    server.handle_exit = end_streams_then_stop
+    try:
+        server.run()
+    except KeyboardInterrupt:  # Ctrl+C is the normal way to stop
+        pass
 
 
 def evaluate_agents(split: str, round_: int, fixes: str | None) -> None:
@@ -763,7 +780,8 @@ def main(argv: list[str] | None = None) -> int:
     eva.add_argument("--round", type=int, default=1, help="each round uses new cases")
     eva.add_argument("--fixes", help="comma list that replaces `fixes` in configs/agents.yaml")
     sub.add_parser("prepare", help="Phase 5: build the data the dashboard needs, if missing")
-    sub.add_parser("monitor", help="Phase 5: weekly drift, and monthly retraining compared")
+    mon = sub.add_parser("monitor", help="Phase 5: weekly drift, and monthly retraining compared")
+    mon.add_argument("--charts", action="store_true", help="also redraw the charts in docs/")
     srv = sub.add_parser("serve", help="Phase 5: the live dashboard at http://localhost:8000")
     srv.add_argument("--host", help="default 127.0.0.1: only this computer")
     srv.add_argument("--port", type=int)
@@ -774,7 +792,7 @@ def main(argv: list[str] | None = None) -> int:
         prepare()
         return 0
     if args.cmd == "monitor":
-        monitor()
+        monitor(args.charts)
         return 0
     if args.cmd == "serve":
         serve(args.host, args.port, args.no_llm, args.open)

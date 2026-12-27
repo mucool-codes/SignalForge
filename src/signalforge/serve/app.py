@@ -92,7 +92,7 @@ async def events(replay: Replay):
     q = replay.listen()
     idle = 0
     try:
-        while True:
+        while not replay.closed:
             try:
                 item = q.get_nowait()
             except queue.Empty:

@@ -18,8 +18,8 @@ def started(monkeypatch):
             pass
 
     monkeypatch.setattr(cli, "make_replay", lambda use_gemini: Fake())
-    monkeypatch.setattr("signalforge.serve.app.create_app", lambda replay: None)
-    monkeypatch.setattr(uvicorn, "run", lambda app, port, **k: ports.append(port))
+    monkeypatch.setattr("signalforge.serve.app.create_app", lambda replay: "app")
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self: ports.append(self.config.port))
     return ports
 
 
